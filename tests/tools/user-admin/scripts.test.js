@@ -8,7 +8,7 @@ import createMockAemApi from '../../helpers/mock-aem-api.js';
 let loginCalls = [];
 
 mock.module('../../../blocks/profile/profile.js', {
-  exports: {
+  namedExports: {
     ensureLogin: async (org, site) => {
       loginCalls.push([org, site]);
       return true;
@@ -16,16 +16,16 @@ mock.module('../../../blocks/profile/profile.js', {
   },
 });
 mock.module('../../../utils/config/config.js', {
-  exports: { updateConfig: () => {}, initConfigField: async () => {} },
+  namedExports: { updateConfig: () => {}, initConfigField: async () => {} },
 });
 mock.module('../../../scripts/scripts.js', {
-  exports: { registerToolReady: () => {} },
+  namedExports: { registerToolReady: () => {} },
 });
 mock.module('../../../blocks/console/console.js', {
-  exports: { logResponse: () => {} },
+  namedExports: { logResponse: () => {} },
 });
 mock.module('../../../utils/card-ui/card-ui.js', {
-  exports: { loadIcon: async () => {}, icon: () => '', showToast: () => {} },
+  namedExports: { loadIcon: async () => {}, icon: () => '', showToast: () => {} },
 });
 
 const waitFor = async (predicate, timeoutMs = 3000) => {
@@ -222,7 +222,51 @@ describe('user-admin:user-admin.js', () => {
     assert.deepEqual(probes, ['https://admin.hlx.page/sidekick/myorg/mysite/main/config.json']);
     assert.deepEqual(cards(), ['a@example.com']);
     assert.equal(api.calls[0].pathname, '/myorg/sites/mysite/config/access.json');
-    assert.deepEqual(loginCalls, [['myorg', 'mysite']]);
+    assert.equal(api.calls[1].pathname, '/myorg/sites/mysite/config/content.json');
+    assert.deepEqual(loginCalls, [['myorg', 'mysite'], ['myorg', 'mysite']]);
+  });
+
+  [
+    [{ type: 'sourcebus' }, true],
+    [{ type: 'markup', url: 'https://api.aem.live/myorg/sites/mysite/source' }, true],
+    [{ type: 'markup', url: 'https://content.da.live/myorg/mysite/' }, false],
+    [undefined, false],
+  ].forEach(([source, expected]) => {
+    it(`uses loaded source ${JSON.stringify(source)} for all Add Users rows`, async () => {
+      document.getElementById('site').value = 'mysite';
+      api.respond('getConfigSiteSub', ({ pathname }) => ({
+        status: 200,
+        body: pathname.endsWith('/content.json') ? { source } : SITE_ACCESS,
+      }));
+      document.getElementById('users-container').innerHTML = '';
+      await load();
+      document.getElementById('site').value = 'not-the-loaded-site';
+      document.querySelector('.add-user-btn').click();
+      document.querySelector('dialog .add-another-btn').click();
+      document.querySelectorAll('dialog .user-row-email').forEach((input) => {
+        assert.equal(input.placeholder.includes('IMS_ORG_ID'), expected);
+        assert.equal(input.getAttribute('aria-label').includes('IMS group'), expected);
+      });
+    });
+  });
+
+  it('retains IMS-group guidance for organization-only administration', async () => {
+    api.respond('getConfigOrg', { status: 200, body: ORG_USERS });
+    await load();
+    document.querySelector('.add-user-btn').click();
+    const input = document.querySelector('dialog .user-row-email');
+    assert.equal(input.placeholder, 'name@example.com or IMS_ORG_ID/group');
+    assert.equal(input.getAttribute('aria-label'), 'Email or IMS group');
+  });
+
+  it('reports a content-source read failure instead of guessing support', async () => {
+    document.getElementById('site').value = 'mysite';
+    api.respond('getConfigSiteSub', ({ pathname }) => (pathname.endsWith('/content.json')
+      ? { status: 403 }
+      : { status: 200, body: SITE_ACCESS }));
+    await load();
+    assert.equal(document.querySelector('.error').textContent, 'Failed to load content source');
+    assert.equal(document.querySelector('.add-user-btn'), null);
   });
 
   it('adds a site user by rewriting access.json', async () => {
