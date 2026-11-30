@@ -350,6 +350,10 @@ async function init(doc) {
     } = formData;
     const sitemap = toSitePath(formData.sitemap);
     const path = toSitePath(formData.path);
+    // show the corrected paths; empty fields keep showing their default as placeholder
+    const { elements } = form;
+    if (elements.sitemap.value) elements.sitemap.value = sitemap;
+    if (elements.path.value) elements.path.value = path;
 
     try {
       clearResults(table);
