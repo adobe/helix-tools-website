@@ -2,7 +2,7 @@ import { registerToolReady } from '../../scripts/scripts.js';
 import { initConfigField, updateConfig } from '../../utils/config/config.js';
 import getAdminClient from '../../scripts/admin-compat.js';
 import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
-import { offerPathOnly } from './path-field.js';
+import { offerPathOnly, toSitePath } from './path-field.js';
 
 let admin;
 
@@ -71,7 +71,7 @@ function clearResults(table) {
   caption.setAttribute('aria-hidden', true);
 }
 
-function updateTableError(table, errCode) {
+function updateTableError(table, errCode, failedUrl) {
   const { title, msg } = (() => {
     switch (errCode) {
       case 401:
@@ -92,7 +92,7 @@ function updateTableError(table, errCode) {
       case 499:
         return {
           title: 'Initial Fetch Failed',
-          msg: 'This is likely due to CORS. Either use a CORS allow plugin or add a header <code>Access-Control-Allow-Origin: https://tools.aem.live</code> in your site config.',
+          msg: `${failedUrl ? 'Could not load <code class="failed-url"></code>. ' : ''}This is likely due to CORS. Either use a CORS allow plugin or add a header <code>Access-Control-Allow-Origin: https://tools.aem.live</code> in your site config.`,
         };
       default:
         return {
@@ -107,6 +107,8 @@ function updateTableError(table, errCode) {
       tbody.setAttribute('aria-hidden', 'false');
       tbody.querySelector('.error-title').textContent = title;
       tbody.querySelector('.error-msg').innerHTML = msg;
+      const failedUrlEl = tbody.querySelector('.failed-url');
+      if (failedUrlEl) failedUrlEl.textContent = failedUrl;
     } else {
       tbody.setAttribute('aria-hidden', 'true');
     }
@@ -181,11 +183,14 @@ async function* fetchQueryIndex(queryIndexPath, liveHost) {
 
   do {
     let res;
+    const fetchUrl = `https://${liveHost}${queryIndexPath}?offset=${offset}&limit=${limit}`;
     try {
       // eslint-disable-next-line no-await-in-loop
-      res = await fetch(`https://${liveHost}${queryIndexPath}?offset=${offset}&limit=${limit}`);
+      res = await fetch(fetchUrl);
     } catch (err) {
-      throw new Error('Failed on initial fetch of index.', err);
+      const error = new Error('Failed on initial fetch of index.', { cause: err });
+      error.url = fetchUrl;
+      throw error;
     }
 
     if (!res.ok) {
@@ -208,8 +213,9 @@ async function* fetchQueryIndex(queryIndexPath, liveHost) {
 
 async function* fetchSitemap(sitemapPath, liveHost) {
   let res;
+  const fetchUrl = `https://${liveHost}${sitemapPath}`;
   try {
-    res = await fetch(`https://${liveHost}${sitemapPath}`);
+    res = await fetch(fetchUrl);
     if (!res.ok) {
       const error = new Error(`Not found: ${sitemapPath}`);
       error.status = res.status;
@@ -219,7 +225,9 @@ async function* fetchSitemap(sitemapPath, liveHost) {
     if (err.status) {
       throw err;
     }
-    throw new Error('Failed on initial fetch of sitemap.', err);
+    const error = new Error('Failed on initial fetch of sitemap.', { cause: err });
+    error.url = fetchUrl;
+    throw error;
   }
 
   const xml = await res.text();
@@ -344,9 +352,12 @@ async function init(doc) {
     error.setAttribute('aria-hidden', 'true');
     noResults.setAttribute('aria-hidden', 'true');
 
+    const formData = getFormData(form);
     const {
-      org, site, query, sitemap, queryType, path,
-    } = getFormData(form);
+      org, site, query, queryType,
+    } = formData;
+    const sitemap = toSitePath(formData.sitemap);
+    const path = toSitePath(formData.path);
 
     try {
       clearResults(table);
@@ -425,7 +436,7 @@ async function init(doc) {
       } else if (err.status === 403) {
         updateTableError(table, 403);
       } else if (err.message.startsWith('Failed on initial fetch')) {
-        updateTableError(table, 499);
+        updateTableError(table, 499, err.url);
       } else if (err.message.startsWith('Not found')) {
         updateTableError(table, 404);
       } else {
