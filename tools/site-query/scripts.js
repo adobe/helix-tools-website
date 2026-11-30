@@ -71,7 +71,7 @@ function clearResults(table) {
   caption.setAttribute('aria-hidden', true);
 }
 
-function updateTableError(table, errCode, failedUrl) {
+function updateTableError(table, errCode) {
   const { title, msg } = (() => {
     switch (errCode) {
       case 401:
@@ -92,7 +92,7 @@ function updateTableError(table, errCode, failedUrl) {
       case 499:
         return {
           title: 'Initial Fetch Failed',
-          msg: `${failedUrl ? 'Could not load <code class="failed-url"></code>. ' : ''}This is likely due to CORS. Either use a CORS allow plugin or add a header <code>Access-Control-Allow-Origin: https://tools.aem.live</code> in your site config.`,
+          msg: 'This is likely due to CORS. Either use a CORS allow plugin or add a header <code>Access-Control-Allow-Origin: https://tools.aem.live</code> in your site config.',
         };
       default:
         return {
@@ -107,8 +107,6 @@ function updateTableError(table, errCode, failedUrl) {
       tbody.setAttribute('aria-hidden', 'false');
       tbody.querySelector('.error-title').textContent = title;
       tbody.querySelector('.error-msg').innerHTML = msg;
-      const failedUrlEl = tbody.querySelector('.failed-url');
-      if (failedUrlEl) failedUrlEl.textContent = failedUrl;
     } else {
       tbody.setAttribute('aria-hidden', 'true');
     }
@@ -183,14 +181,11 @@ async function* fetchQueryIndex(queryIndexPath, liveHost) {
 
   do {
     let res;
-    const fetchUrl = `https://${liveHost}${queryIndexPath}?offset=${offset}&limit=${limit}`;
     try {
       // eslint-disable-next-line no-await-in-loop
-      res = await fetch(fetchUrl);
+      res = await fetch(`https://${liveHost}${queryIndexPath}?offset=${offset}&limit=${limit}`);
     } catch (err) {
-      const error = new Error('Failed on initial fetch of index.', { cause: err });
-      error.url = fetchUrl;
-      throw error;
+      throw new Error('Failed on initial fetch of index.', err);
     }
 
     if (!res.ok) {
@@ -213,9 +208,8 @@ async function* fetchQueryIndex(queryIndexPath, liveHost) {
 
 async function* fetchSitemap(sitemapPath, liveHost) {
   let res;
-  const fetchUrl = `https://${liveHost}${sitemapPath}`;
   try {
-    res = await fetch(fetchUrl);
+    res = await fetch(`https://${liveHost}${sitemapPath}`);
     if (!res.ok) {
       const error = new Error(`Not found: ${sitemapPath}`);
       error.status = res.status;
@@ -225,9 +219,7 @@ async function* fetchSitemap(sitemapPath, liveHost) {
     if (err.status) {
       throw err;
     }
-    const error = new Error('Failed on initial fetch of sitemap.', { cause: err });
-    error.url = fetchUrl;
-    throw error;
+    throw new Error('Failed on initial fetch of sitemap.', err);
   }
 
   const xml = await res.text();
@@ -436,7 +428,7 @@ async function init(doc) {
       } else if (err.status === 403) {
         updateTableError(table, 403);
       } else if (err.message.startsWith('Failed on initial fetch')) {
-        updateTableError(table, 499, err.url);
+        updateTableError(table, 499);
       } else if (err.message.startsWith('Not found')) {
         updateTableError(table, 404);
       } else {
