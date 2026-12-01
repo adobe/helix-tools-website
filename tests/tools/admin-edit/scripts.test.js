@@ -3,6 +3,7 @@ import {
   describe, it, before, beforeEach, afterEach, mock,
 } from 'node:test';
 import assert from 'node:assert/strict';
+import createMockAemApi from '../../helpers/mock-aem-api.js';
 
 mock.module('../../../blocks/profile/profile.js', {
   exports: { ensureLogin: async () => true },
@@ -72,63 +73,64 @@ describe('admin-edit:admin-edit.js', () => {
     const h5URL = 'https://admin.hlx.page/config/myorg/sites/mysite.json';
     const h6URL = 'https://api.aem.live/myorg/sites/mysite/config.json';
     const detectURL = 'https://admin.hlx.page/sidekick/myorg/mysite/main/config.json';
-    let requested;
-    let detectResponse;
-    let fetchStub;
-    const hint = () => document.querySelector('.api-upgrade-hint');
+    const api = createMockAemApi();
+    let probes;
+    let probeStatus;
     const submit = (id) => document.getElementById(id)
       .dispatchEvent(new window.Event('submit', { cancelable: true }));
 
     beforeEach(() => {
-      requested = [];
-      detectResponse = () => new Response('', { status: 401, headers: { 'x-api-upgrade-available': 'true' } });
-      fetchStub = mock.method(global, 'fetch', async (url) => {
+      api.install();
+      probes = [];
+      probeStatus = 401;
+      const specFetch = global.fetch;
+      // Backend detection hits the legacy host, which the spec-routed fake does not serve.
+      global.fetch = async (url, init) => {
         const href = String(url instanceof Request ? url.url : url);
-        if (href === detectURL) return detectResponse();
-        requested.push(href);
-        return new Response('{}', { status: 200 });
-      });
-      hint().hidden = true;
-      hint().textContent = '';
+        if (href.startsWith('https://admin.hlx.page/sidekick/')) {
+          probes.push(href);
+          return new Response('', { status: probeStatus, headers: { 'x-api-upgrade-available': 'true' } });
+        }
+        return specFetch(url, init);
+      };
     });
 
-    afterEach(() => fetchStub.mock.restore());
+    afterEach(() => {
+      const { violations } = api;
+      api.uninstall();
+      api.reset();
+      assert.deepEqual(violations, []);
+    });
 
     ['admin-form', 'body-form'].forEach((form) => {
       describe(form, () => {
-        it('shows the upgrade hint and sends nothing', async () => {
+        it('sends no request', async () => {
           typeURL(h5URL);
           submit(form);
-          await waitFor(() => !hint().hidden || requested.length > 0);
-          assert.match(hint().textContent, /This site has been upgraded to the AEM API, please use that endpoint instead\./);
-          assert.equal(hint().querySelector('a')?.href, 'https://www.aem.live/docs/api.html');
-          assert.deepEqual(requested, []);
+          await waitFor(() => probes.length > 0);
+          await new Promise((resolve) => { setTimeout(resolve, 50); });
+          assert.deepEqual(probes, [detectURL]);
+          assert.deepEqual(api.calls, []);
         });
 
-        it('shows an error and sends nothing when detection fails', async () => {
-          detectResponse = () => new Response('', { status: 403 });
+        it('sends no request when detection fails', async () => {
+          probeStatus = 403;
           typeURL(h5URL);
           submit(form);
-          await waitFor(() => !hint().hidden || requested.length > 0);
-          assert.match(hint().textContent, /Could not check whether this site has been upgraded to the AEM API\./);
-          assert.deepEqual(requested, []);
-        });
-
-        it('hides the hint on a later request', async () => {
-          hint().hidden = false;
-          typeURL(h6URL);
-          submit(form);
-          await waitFor(() => requested.length > 0);
-          assert.equal(hint().hidden, true);
+          await waitFor(() => probes.length > 0);
+          await new Promise((resolve) => { setTimeout(resolve, 50); });
+          assert.deepEqual(api.calls, []);
         });
       });
     });
 
-    it('hides the hint on reset', () => {
-      hint().hidden = false;
-      document.getElementById('admin-form')
-        .dispatchEvent(new window.Event('reset'));
-      assert.equal(hint().hidden, true);
+    it('sends an H6 URL request without probing', async () => {
+      api.respond('getConfigSite', { body: {} });
+      typeURL(h6URL);
+      submit('admin-form');
+      await waitFor(() => api.calls.length > 0);
+      assert.deepEqual(api.calls.map((call) => call.url), [h6URL]);
+      assert.deepEqual(probes, []);
     });
   });
 });

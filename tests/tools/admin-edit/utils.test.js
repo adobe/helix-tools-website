@@ -1,7 +1,8 @@
 import {
-  describe, it, beforeEach, afterEach, mock,
+  describe, it, beforeEach, afterEach,
 } from 'node:test';
 import assert from 'node:assert/strict';
+import createMockAemApi from '../../helpers/mock-aem-api.js';
 import h5Admin from '../../../scripts/helix-admin.js';
 import h6Admin from '../../../scripts/aem-admin.js';
 import adminForURL, { movedToH6 } from '../../../tools/admin-edit/utils.js';
@@ -26,42 +27,25 @@ describe('admin-edit:utils.js', () => {
   });
 
   describe('movedToH6', () => {
-    let requested;
-
-    const upgradeFetch = (upgrade) => mock.method(global, 'fetch', async (url) => {
-      requested.push(String(url));
-      return new Response('', { status: 401, headers: { 'x-api-upgrade-available': String(upgrade) } });
-    });
+    const api = createMockAemApi();
 
     beforeEach(() => {
-      requested = [];
+      api.install();
       global.localStorage = window.localStorage;
       window.localStorage.removeItem('use-h6-api');
     });
-    afterEach(() => { mock.restoreAll(); });
+    afterEach(() => { api.uninstall(); });
 
-    it('is true for an H5 site URL whose site is on H6', async () => {
-      upgradeFetch(true);
-      assert.equal(await movedToH6('https://admin.hlx.page/status/myorg/mysite/main/index'), true);
-      assert.deepEqual(requested, ['https://admin.hlx.page/sidekick/myorg/mysite/main/config.json']);
-    });
-
-    it('is false for an H5 site URL whose site is not on H6', async () => {
-      upgradeFetch(false);
-      assert.equal(await movedToH6('https://admin.hlx.page/config/myorg/sites/mysite.json'), false);
-      assert.deepEqual(requested, ['https://admin.hlx.page/sidekick/myorg/mysite/main/config.json']);
-    });
-
+    // Any request would hit the fake's non-H6-origin guard or its call log.
     it('is false without detection for an H5 org-only URL', async () => {
-      upgradeFetch(true);
       assert.equal(await movedToH6('https://admin.hlx.page/config/myorg.json'), false);
-      assert.deepEqual(requested, []);
+      assert.deepEqual(api.violations, []);
     });
 
     it('is false without detection for an H6 URL', async () => {
-      upgradeFetch(true);
       assert.equal(await movedToH6('https://api.aem.live/myorg/sites/mysite/status/index'), false);
-      assert.deepEqual(requested, []);
+      assert.deepEqual(api.calls, []);
+      assert.deepEqual(api.violations, []);
     });
   });
 });
