@@ -590,6 +590,31 @@ function displayUsers(users) {
   usersContainer.appendChild(grid);
 }
 
+function showLoadError(message) {
+  const p = document.createElement('p');
+  p.className = 'error';
+  p.textContent = message;
+  usersContainer.replaceChildren(p);
+}
+
+function formatLoadError(status, orgName, siteName) {
+  if (status === 0 || status === 401) {
+    return 'Sign-in required. Sign in with an authorized account and click Fetch Users to try again.';
+  }
+  if (status === 403) {
+    if (siteName) {
+      return `You don't have permission to manage users for "${orgName}/${siteName}". Ask an organization or site admin to grant you access, or sign in with a different account.`;
+    }
+    return `You don't have permission to manage organization users for "${orgName}". Ask an organization admin to grant you access, or enter a site name above to manage just that site.`;
+  }
+  if (status === 404) {
+    return siteName
+      ? `Site "${orgName}/${siteName}" wasn't found. Check the organization and site names and try again.`
+      : `Organization "${orgName}" wasn't found. Check the organization name and try again.`;
+  }
+  return `Failed to load users (HTTP ${status}).`;
+}
+
 adminForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   usersContainer.innerHTML = '<p class="loading">Loading users...</p>';
@@ -601,26 +626,26 @@ adminForm.addEventListener('submit', async (e) => {
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('Failed to create site admin client:', error);
-      usersContainer.innerHTML = '<p class="error">Failed to load users</p>';
+      showLoadError('Failed to load users');
       return;
     }
-    const config = await getSiteAccessConfig(client);
-    if (!config) {
-      usersContainer.innerHTML = '<p class="error">Failed to load users</p>';
+    const configRes = await getSiteAccessConfig(client);
+    if (!configRes.ok) {
+      showLoadError(formatLoadError(configRes.status, org.value, site.value));
       return;
     }
 
     const content = await readSiteContent(client, log);
     if (!content) {
-      usersContainer.innerHTML = '<p class="error">Failed to load content source</p>';
+      showLoadError('Failed to load content source');
       return;
     }
 
     accessConfig.type = 'site';
     accessConfig.imsGroups = supportsImsGroups(content.source);
     accessConfig.client = client;
-    accessConfig.originalSiteAccess = config;
-    accessConfig.users = parseUsersFromAccessConfig(config);
+    accessConfig.originalSiteAccess = configRes.data;
+    accessConfig.users = parseUsersFromAccessConfig(configRes.data);
     displayUsers(accessConfig.users);
   } else {
     let client;
@@ -629,19 +654,19 @@ adminForm.addEventListener('submit', async (e) => {
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('Failed to create org admin client:', error);
-      usersContainer.innerHTML = '<p class="error">Failed to load users</p>';
+      showLoadError('Failed to load users');
       return;
     }
-    const config = await getOrgConfig(client);
-    if (!config) {
-      usersContainer.innerHTML = '<p class="error">Failed to load users</p>';
+    const configRes = await getOrgConfig(client);
+    if (!configRes.ok) {
+      showLoadError(formatLoadError(configRes.status, org.value));
       return;
     }
 
     accessConfig.type = 'org';
     accessConfig.imsGroups = true;
     accessConfig.client = client;
-    accessConfig.users = config.users || [];
+    accessConfig.users = configRes.data?.users || [];
     displayUsers(accessConfig.users);
   }
 });

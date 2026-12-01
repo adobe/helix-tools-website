@@ -24,27 +24,32 @@ function run(client, log, call, options) {
 /**
  * @param {AdminClient} client
  * @param {LogFn} log
- * @returns {Promise<unknown>} parsed org config, or null when unavailable
+ * @returns {Promise<{ ok: boolean, status: number, data: unknown }>}
  */
 export async function readOrgConfig(client, log) {
   const res = await run(client, log, () => client.config().read(), {
     policy: AuthMode.PREFLIGHT_AND_RETRY,
   });
-  return res?.ok ? res.json() : null;
+  if (!res) return { ok: false, status: 0, data: null };
+  return res.ok
+    ? { ok: true, status: res.status, data: await res.json() }
+    : { ok: false, status: res.status, data: null };
 }
 
 /**
  * @param {AdminClient} client
  * @param {LogFn} log
- * @returns {Promise<unknown>} parsed access.json, an empty one on 404, null when unavailable
+ * @returns {Promise<{ ok: boolean, status: number, data: unknown }>}
  */
 export async function readSiteAccess(client, log) {
   const res = await run(client, log, () => client.config().select('access.json').read(), {
     policy: AuthMode.PREFLIGHT_AND_RETRY,
   });
-  if (!res) return null;
-  if (res.status === 404) return { admin: { role: {} } };
-  return res.ok ? res.json() : null;
+  if (!res) return { ok: false, status: 0, data: null };
+  if (res.status === 404) return { ok: true, status: 404, data: { admin: { role: {} } } };
+  return res.ok
+    ? { ok: true, status: res.status, data: await res.json() }
+    : { ok: false, status: res.status, data: null };
 }
 
 /**
