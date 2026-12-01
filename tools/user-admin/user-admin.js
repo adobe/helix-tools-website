@@ -4,9 +4,10 @@ import { logResponse } from '../../blocks/console/console.js';
 import { loadIcon, icon, showToast } from '../../utils/card-ui/card-ui.js';
 import { getAdminClientForOrg, getAdminClientForSite } from '../../scripts/admin-compat.js';
 import {
-  readOrgConfig, readSiteAccess, writeSiteAccess, updateOrgUser, removeOrgUser, addOrgUser,
+  readOrgConfig, readSiteAccess, readSiteContent, writeSiteAccess,
+  updateOrgUser, removeOrgUser, addOrgUser,
 } from './api.js';
-import { parseUsersFromAccessConfig, buildAccessConfig } from '../../utils/users/users.js';
+import { parseUsersFromAccessConfig, buildAccessConfig, supportsImsGroups } from '../../utils/users/users.js';
 import { createUserRow, collectUsers, userRowErrors } from '../../utils/users/user-row.js';
 import { ROLE_DESCRIPTIONS } from '../../utils/roles/roles.js';
 import { createRolesField } from '../../utils/roles/roles-field.js';
@@ -20,7 +21,7 @@ const consoleBlock = document.querySelector('.console');
 const usersContainer = document.getElementById('users-container');
 // `client` is pinned until the next load: edits to the form inputs don't retarget requests.
 const accessConfig = {
-  type: 'org', users: [], originalSiteAccess: {}, client: null,
+  type: 'org', users: [], originalSiteAccess: {}, client: null, imsGroups: true,
 };
 
 const log = (res) => logResponse(
@@ -266,7 +267,9 @@ function openAddUsersModal(onSave) {
   };
 
   const addEntry = (roles = []) => {
-    const entry = createUserRow({ roles }, { onChange: updateSaveLabel });
+    const entry = createUserRow({ roles }, {
+      onChange: updateSaveLabel, imsGroups: accessConfig.imsGroups,
+    });
     entriesContainer.appendChild(entry);
     updateSaveLabel();
     entry.querySelector('.user-row-email').focus();
@@ -607,7 +610,14 @@ adminForm.addEventListener('submit', async (e) => {
       return;
     }
 
+    const content = await readSiteContent(client, log);
+    if (!content) {
+      usersContainer.innerHTML = '<p class="error">Failed to load content source</p>';
+      return;
+    }
+
     accessConfig.type = 'site';
+    accessConfig.imsGroups = supportsImsGroups(content.source);
     accessConfig.client = client;
     accessConfig.originalSiteAccess = config;
     accessConfig.users = parseUsersFromAccessConfig(config);
@@ -629,6 +639,7 @@ adminForm.addEventListener('submit', async (e) => {
     }
 
     accessConfig.type = 'org';
+    accessConfig.imsGroups = true;
     accessConfig.client = client;
     accessConfig.users = config.users || [];
     displayUsers(accessConfig.users);
