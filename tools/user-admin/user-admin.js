@@ -615,6 +615,13 @@ function formatLoadError(status, orgName, siteName) {
   return `Failed to load users (HTTP ${status}).`;
 }
 
+function parseClientErrorStatus(error) {
+  const match = error instanceof Error ? error.message.match(/HTTP (\d{3})\b/) : null;
+  if (!match) return null;
+  const status = Number(match[1]);
+  return status === 401 || status === 403 ? status : null;
+}
+
 adminForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   usersContainer.innerHTML = '<p class="loading">Loading users...</p>';
@@ -626,7 +633,8 @@ adminForm.addEventListener('submit', async (e) => {
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('Failed to create site admin client:', error);
-      showLoadError('Failed to load users');
+      const status = parseClientErrorStatus(error);
+      showLoadError(status ? formatLoadError(status, org.value, site.value) : 'Failed to load users');
       return;
     }
     const configRes = await getSiteAccessConfig(client);

@@ -425,4 +425,16 @@ describe('user-admin:user-admin.js', () => {
       'Failed to load users (HTTP 500).',
     );
   });
+
+  it('explains site permission errors when backend detection returns 403', async (t) => {
+    t.mock.method(console, 'error', () => {});
+    document.getElementById('site').value = 'detect-403';
+    probeStatus = 403;
+    await load();
+
+    assert.equal(
+      document.querySelector('.error').textContent,
+      'You don\'t have permission to manage users for "myorg/detect-403". Ask an organization or site admin to grant you access, or sign in with a different account.',
+    );
+  });
 });
