@@ -419,4 +419,27 @@ describe('helix-admin.js — H5 URL contract', () => {
       assert.ok(items.every(({ url }) => !url.includes('/sites/x')));
     });
   });
+
+  describe('upgradeAvailable', () => {
+    it('is true when x-api-upgrade-available is "true"', async () => {
+      respond = () => new Response('', { headers: { 'x-api-upgrade-available': 'true' } });
+      const resp = await admin.config({ org: 'adobe', site: 'x' }).read();
+      assert.equal(resp.upgradeAvailable, true);
+    });
+
+    it('is false when the header is absent', async () => {
+      const resp = await admin.config({ org: 'adobe', site: 'x' }).read();
+      assert.equal(resp.upgradeAvailable, false);
+    });
+
+    it('is exposed on non-2xx responses too', async () => {
+      respond = () => new Response('', {
+        status: 404,
+        headers: { 'x-api-upgrade-available': 'true' },
+      });
+      const resp = await admin.config({ org: 'adobe', site: 'new' }).read();
+      assert.equal(resp.status, 404);
+      assert.equal(resp.upgradeAvailable, true);
+    });
+  });
 });
