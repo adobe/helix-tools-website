@@ -101,7 +101,7 @@ function showAPIUpgradeHint(resp) {
   link.target = '_blank';
   link.textContent = 'aem.live/docs/api';
   apiUpgradeHint.replaceChildren(
-    'This site is available on the AEM API, please consider using that endpoint instead. (',
+    'This site is available on the AEM API (api.aem.live), please consider using that endpoint instead. (',
     link,
     ')',
   );
