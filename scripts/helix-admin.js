@@ -80,6 +80,7 @@ function createAdmin(defaults = {}) {
         text: () => resp.text(),
         json: () => resp.json(),
         error: resp.headers.get('x-error') || '',
+        upgradeAvailable: resp.headers.get('x-api-upgrade-available') === 'true',
         request: { method, url: finalUrl },
       };
     } catch (err) {

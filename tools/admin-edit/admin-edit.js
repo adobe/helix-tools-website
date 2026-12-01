@@ -3,7 +3,7 @@ import { logResponse } from '../../blocks/console/console.js';
 import { coordsFromURL } from '../../scripts/admin-compat.js';
 import h6Admin from '../../scripts/aem-admin.js';
 import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
-import adminForURL, { movedToH6 } from './utils.js';
+import adminForURL from './utils.js';
 
 const adminForm = document.getElementById('admin-form');
 const adminURL = document.getElementById('admin-url');
@@ -87,34 +87,25 @@ function updateAdminURLSuggestions({ org, site }) {
 }
 
 /**
- * Blocks H5 requests for sites already upgraded to the AEM API, showing a
- * hint under the URL field. Also blocks when the upgrade check itself fails.
- * @returns {Promise<boolean>} true if the request may proceed
+ * Shows a non-blocking hint under the URL field when an H5 response signals
+ * that the site is available on the AEM API.
+ * @param {{upgradeAvailable?: boolean}} resp
  */
-async function checkAPIUpgrade() {
-  let moved;
-  try {
-    moved = await movedToH6(adminURL.value);
-  } catch {
-    apiUpgradeHint.textContent = 'Could not check whether this site has been upgraded to the AEM API.';
-    apiUpgradeHint.hidden = false;
-    return false;
-  }
-  if (!moved) {
+function showAPIUpgradeHint(resp) {
+  if (!resp?.upgradeAvailable) {
     apiUpgradeHint.hidden = true;
-    return true;
+    return;
   }
   const link = document.createElement('a');
   link.href = 'https://www.aem.live/docs/api.html';
   link.target = '_blank';
   link.textContent = 'aem.live/docs/api';
   apiUpgradeHint.replaceChildren(
-    'This site has been upgraded to the AEM API, please use that endpoint instead. (',
+    'This site is available on the AEM API, please consider using that endpoint instead. (',
     link,
     ')',
   );
   apiUpgradeHint.hidden = false;
-  return false;
 }
 
 async function init() {
@@ -143,7 +134,6 @@ async function init() {
    */
   bodyForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!await checkAPIUpgrade()) return;
     localStorage.setItem('admin-url', adminURL.value);
 
     let editor;
@@ -156,6 +146,7 @@ async function init() {
       bodyValue,
       bodyValue ? { contentType } : undefined,
     );
+    showAPIUpgradeHint(resp);
     logResponse(consoleBlock, resp.status, [reqMethod.value, adminURL.value, resp.error]);
   });
 
@@ -180,7 +171,6 @@ async function init() {
    */
   adminForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!await checkAPIUpgrade()) return;
     const { org, site } = coordsFromURL(adminURL.value);
     const result = await executeAdminRequest(
       () => adminForURL(adminURL.value).raw('GET', adminURL.value),
@@ -188,6 +178,7 @@ async function init() {
     );
     if (!result) return; // login cancelled
 
+    showAPIUpgradeHint(result);
     localStorage.setItem('admin-url', adminURL.value);
 
     const text = await result.text();

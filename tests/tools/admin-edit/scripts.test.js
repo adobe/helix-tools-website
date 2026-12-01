@@ -69,27 +69,26 @@ describe('admin-edit:admin-edit.js', () => {
     assert.deepEqual(suggestionHosts(), ['admin.hlx.page']);
   });
 
-  describe('H5 URL for a site on H6', () => {
-    const h5URL = 'https://admin.hlx.page/config/myorg/sites/mysite.json';
+  describe('requests', () => {
+    const h5URL = 'https://admin.hlx.page/config/myorg/sites/newsite.json';
     const h6URL = 'https://api.aem.live/myorg/sites/mysite/config.json';
-    const detectURL = 'https://admin.hlx.page/sidekick/myorg/mysite/main/config.json';
     const api = createMockAemApi();
-    let probes;
-    let probeStatus;
+    let h5Requests;
+    let h5Response;
     const submit = (id) => document.getElementById(id)
       .dispatchEvent(new window.Event('submit', { cancelable: true }));
 
     beforeEach(() => {
       api.install();
-      probes = [];
-      probeStatus = 401;
+      h5Requests = [];
+      h5Response = { status: 200, headers: {} };
       const specFetch = global.fetch;
-      // Backend detection hits the legacy host, which the spec-routed fake does not serve.
+      // The spec-routed fake only serves the H6 host, so legacy-host requests are recorded here.
       global.fetch = async (url, init) => {
         const href = String(url instanceof Request ? url.url : url);
-        if (href.startsWith('https://admin.hlx.page/sidekick/')) {
-          probes.push(href);
-          return new Response('', { status: probeStatus, headers: { 'x-api-upgrade-available': 'true' } });
+        if (new URL(href).hostname === 'admin.hlx.page') {
+          h5Requests.push(href);
+          return new Response('{}', h5Response);
         }
         return specFetch(url, init);
       };
@@ -103,34 +102,38 @@ describe('admin-edit:admin-edit.js', () => {
     });
 
     ['admin-form', 'body-form'].forEach((form) => {
-      describe(form, () => {
-        it('sends no request', async () => {
-          typeURL(h5URL);
-          submit(form);
-          await waitFor(() => probes.length > 0);
-          await new Promise((resolve) => { setTimeout(resolve, 50); });
-          assert.deepEqual(probes, [detectURL]);
-          assert.deepEqual(api.calls, []);
-        });
+      it(`${form} sends an H5 URL request as typed`, async () => {
+        typeURL(h5URL);
+        submit(form);
+        await waitFor(() => h5Requests.length > 0);
+        assert.deepEqual(h5Requests, [h5URL]);
+        assert.deepEqual(api.calls, []);
+      });
 
-        it('sends no request when detection fails', async () => {
-          probeStatus = 403;
-          typeURL(h5URL);
-          submit(form);
-          await waitFor(() => probes.length > 0);
-          await new Promise((resolve) => { setTimeout(resolve, 50); });
-          assert.deepEqual(api.calls, []);
-        });
+      it(`${form} sends the request when the site does not exist yet`, async () => {
+        h5Response = { status: 404, headers: { 'x-error': 'config for site not found' } };
+        typeURL(h5URL);
+        submit(form);
+        await waitFor(() => h5Requests.length > 0);
+        assert.deepEqual(h5Requests, [h5URL]);
+      });
+
+      it(`${form} sends the request when the upgrade header is present`, async () => {
+        h5Response = { status: 200, headers: { 'x-api-upgrade-available': 'true' } };
+        typeURL(h5URL);
+        submit(form);
+        await waitFor(() => h5Requests.length > 0);
+        assert.deepEqual(h5Requests, [h5URL]);
       });
     });
 
-    it('sends an H6 URL request without probing', async () => {
+    it('sends an H6 URL request to the H6 host only', async () => {
       api.respond('getConfigSite', { body: {} });
       typeURL(h6URL);
       submit('admin-form');
       await waitFor(() => api.calls.length > 0);
       assert.deepEqual(api.calls.map((call) => call.url), [h6URL]);
-      assert.deepEqual(probes, []);
+      assert.deepEqual(h5Requests, []);
     });
   });
 });
