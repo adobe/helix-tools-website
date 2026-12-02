@@ -374,4 +374,67 @@ describe('user-admin:user-admin.js', () => {
       ],
     ]);
   });
+
+  it('explains org permission errors and suggests contacting an org admin or selecting a site', async () => {
+    api.respond('getConfigOrg', { status: 403 });
+    await load();
+
+    assert.equal(
+      document.querySelector('.error').textContent,
+      'You don\'t have permission to manage organization users for "myorg". Ask an organization admin to grant you access, or enter a site name above to manage just that site.',
+    );
+  });
+
+  it('explains site permission errors and suggests contacting an admin or switching accounts', async () => {
+    document.getElementById('site').value = 'mysite';
+    api.respond('getConfigSiteSub', { status: 403 });
+    await load();
+
+    assert.equal(
+      document.querySelector('.error').textContent,
+      'You don\'t have permission to manage users for "myorg/mysite". Ask an organization or site admin to grant you access, or sign in with a different account.',
+    );
+  });
+
+  it('explains missing organization errors on 404', async () => {
+    api.respond('getConfigOrg', { status: 404 });
+    await load();
+
+    assert.equal(
+      document.querySelector('.error').textContent,
+      'Organization "myorg" wasn\'t found. Check the organization name and try again.',
+    );
+  });
+
+  it('explains sign-in requirement when admin requests stay 401', async () => {
+    api.respond('getConfigOrg', { status: 401 });
+    await load();
+
+    assert.equal(
+      document.querySelector('.error').textContent,
+      'Sign-in required. Sign in with an authorized account and click Fetch Users to try again.',
+    );
+  });
+
+  it('includes HTTP status on unexpected load failures', async () => {
+    api.respond('getConfigOrg', { status: 500 });
+    await load();
+
+    assert.equal(
+      document.querySelector('.error').textContent,
+      'Failed to load users (HTTP 500).',
+    );
+  });
+
+  it('explains site permission errors when backend detection returns 403', async (t) => {
+    t.mock.method(console, 'error', () => {});
+    document.getElementById('site').value = 'detect-403';
+    probeStatus = 403;
+    await load();
+
+    assert.equal(
+      document.querySelector('.error').textContent,
+      'You don\'t have permission to manage users for "myorg/detect-403". Ask an organization or site admin to grant you access, or sign in with a different account.',
+    );
+  });
 });
