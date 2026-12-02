@@ -132,9 +132,8 @@ export default function runSharedBehaviorTests(admin, versionParamKey) {
   });
 
   describe('write content-type derivation', () => {
-    // robots.txt is written differently per backend; see the client-specific tests.
     const cases = [
-      ['foo.txt', 'text/plain'],
+      ['robots.txt', 'text/plain'],
       ['headers.json', 'application/json'],
       ['content/query.yaml', 'text/yaml'],
       ['foo.yml', 'text/yaml'],
@@ -160,6 +159,18 @@ export default function runSharedBehaviorTests(admin, versionParamKey) {
         () => admin.config({ org: 'adobe', site: 'x' }).select('robots').update('data'),
         /cannot derive content-type/,
       );
+    });
+  });
+
+  // Each adapter picks the wire format for raw file content; see the client-specific tests.
+  describe('opts.text (raw file content)', () => {
+    it('.update(text, { text: true }) POSTs to the same URL and keeps params', async () => {
+      const robots = admin.config({ org: 'adobe', site: 'x' }).select('robots.txt');
+      await robots.update('User-agent: *', { text: true, params: { versionName: 'v1' } });
+      const url = new URL(calls[0].url);
+      assert.equal(`${url.origin}${url.pathname}`, robots.url);
+      assert.equal(url.searchParams.get('versionName'), 'v1');
+      assert.equal(calls[0].init.method, 'POST');
     });
   });
 
@@ -224,7 +235,7 @@ export default function runSharedBehaviorTests(admin, versionParamKey) {
     });
 
     it('.update(\'\') is a real empty body and still derives content-type', async () => {
-      await admin.config({ org: 'adobe', site: 'x' }).select('foo.txt').update('');
+      await admin.config({ org: 'adobe', site: 'x' }).select('robots.txt').update('');
       assert.equal(calls[0].init.method, 'POST');
       assert.equal(calls[0].init.body, '');
       assert.equal(calls[0].init.headers.get('content-type'), 'text/plain');
@@ -558,7 +569,7 @@ export default function runSharedBehaviorTests(admin, versionParamKey) {
 
     it('preserves method/body/content-type on top of init defaults', async () => {
       const a = admin.withRequestInit({ credentials: 'include' });
-      await a.config({ org: 'adobe', site: 'x' }).select('foo.txt').update('User-agent: *');
+      await a.config({ org: 'adobe', site: 'x' }).select('robots.txt').update('User-agent: *');
       assert.equal(calls[0].init.method, 'POST');
       assert.equal(calls[0].init.body, 'User-agent: *');
       assert.equal(calls[0].init.credentials, 'include');
@@ -570,7 +581,7 @@ export default function runSharedBehaviorTests(admin, versionParamKey) {
 
     it('merges headers from defaults with the per-call content-type', async () => {
       const a = admin.withRequestInit({ headers: { authorization: 'token abc' } });
-      await a.config({ org: 'adobe', site: 'x' }).select('foo.txt').update('User-agent: *');
+      await a.config({ org: 'adobe', site: 'x' }).select('robots.txt').update('User-agent: *');
       assert.deepEqual(Object.fromEntries(calls[0].init.headers), {
         authorization: 'token abc',
         'content-type': 'text/plain',
@@ -581,7 +592,7 @@ export default function runSharedBehaviorTests(admin, versionParamKey) {
       const a = admin.withRequestInit({
         headers: new Headers({ authorization: 'token abc' }),
       });
-      await a.config({ org: 'adobe', site: 'x' }).select('foo.txt').update('User-agent: *');
+      await a.config({ org: 'adobe', site: 'x' }).select('robots.txt').update('User-agent: *');
       assert.equal(calls[0].init.headers.get('authorization'), 'token abc');
       assert.equal(calls[0].init.headers.get('content-type'), 'text/plain');
     });
@@ -590,7 +601,7 @@ export default function runSharedBehaviorTests(admin, versionParamKey) {
       const a = admin.withRequestInit({
         headers: [['authorization', 'token abc']],
       });
-      await a.config({ org: 'adobe', site: 'x' }).select('foo.txt').update('User-agent: *');
+      await a.config({ org: 'adobe', site: 'x' }).select('robots.txt').update('User-agent: *');
       assert.equal(calls[0].init.headers.get('authorization'), 'token abc');
       assert.equal(calls[0].init.headers.get('content-type'), 'text/plain');
     });

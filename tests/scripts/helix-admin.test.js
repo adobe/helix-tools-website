@@ -57,8 +57,8 @@ describe('helix-admin.js — H5 URL contract', () => {
       assert.equal(calls[0].url, 'https://admin.hlx.page/config/adobe/sites/x/robots.txt');
     });
 
-    it('a site robots.txt update(text) POSTs the text as text/plain', async () => {
-      await admin.config({ org: 'adobe', site: 'x' }).select('robots.txt').update('User-agent: *');
+    it('update(text, { text: true }) POSTs the text as text/plain', async () => {
+      await admin.config({ org: 'adobe', site: 'x' }).select('robots.txt').update('User-agent: *', { text: true });
       assert.equal(calls[0].url, 'https://admin.hlx.page/config/adobe/sites/x/robots.txt');
       assert.equal(calls[0].init.method, 'POST');
       assert.equal(calls[0].init.body, 'User-agent: *');

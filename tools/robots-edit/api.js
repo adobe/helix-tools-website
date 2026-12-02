@@ -46,6 +46,10 @@ export async function readRobots(client, log) {
  * @returns {Promise<boolean>}
  */
 export async function writeRobots(client, log, text) {
-  const res = await run(client, log, () => client.config().select('robots.txt').update(text));
+  const res = await run(
+    client,
+    log,
+    () => client.config().select('robots.txt').update(text, { text: true }),
+  );
   return res?.ok ?? false;
 }
