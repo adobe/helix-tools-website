@@ -35,6 +35,7 @@
  * @property {() => Promise<unknown>} json
  * @property {string} error
  * @property {{method: string, url: string}} request
+ * @property {boolean} [upgradeAvailable] Helix 5 only: the site has an H6 API
  */
 
 /**
