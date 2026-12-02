@@ -79,7 +79,7 @@ describe('bot-info content-source user messaging', () => {
     widget.querySelector('.bot-info-back').click();
     change('.bot-info-advanced-check', false);
     widget.querySelector('.bot-info-next').click();
-    expectMessaging(false);
+    expectMessaging(true);
     widget.querySelector('.bot-info-back').click();
     change('.bot-info-advanced-check', true);
     expectMessaging(true);
@@ -97,13 +97,27 @@ describe('bot-info content-source user messaging', () => {
     expectMessaging(false);
   });
 
-  it('recognizes a loaded api.aem.live URL without a sourcebus type', async () => {
+  it('uses BYOM for a markup source even when its URL looks like the AEM connector', async () => {
     await load({ type: 'markup', url: 'https://api.aem.live/myorg/sites/mysite/source' });
-    expectMessaging(true);
+    assert.equal(widget.querySelector('.bot-info-content-type').value, 'byom');
+    expectMessaging(false);
   });
 
   it('defaults to email-only guidance for DA', async () => {
     await load({ type: 'markup', url: 'https://content.da.live/myorg/mysite/' });
+    assert.equal(widget.querySelector('.bot-info-advanced-check').checked, true);
+    assert.equal(widget.querySelector('.bot-info-content-type').value, 'byom');
+    assert.equal(widget.querySelector('.bot-info-content-url').value, 'https://content.da.live/myorg/mysite/');
     expectMessaging(false);
+  });
+
+  it('defaults to Source Bus when no content source is configured', async () => {
+    await load(undefined);
+    assert.equal(widget.querySelector('.bot-info-advanced-check').checked, false);
+    const options = [...widget.querySelectorAll('.bot-info-content-type option')]
+      .map((option) => option.value);
+    assert.equal(options.includes('da'), false);
+    assert.equal(options.includes('byom'), true);
+    expectMessaging(true);
   });
 });
