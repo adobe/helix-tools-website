@@ -29,6 +29,17 @@
     <!-- ADMIN FORM -->
     <div>
       <form id="admin-form">
+        <div class="form-field picker-field">
+          <label for="method">Method</label>
+          <input name="method" id="method" type="text" aria-haspopup="listbox" value="GET" readonly />
+          <i class="symbol symbol-chevron"></i>
+          <ul class="menu" id="method-menu" aria-labelledby="method" role="listbox" hidden>
+            <li role="option" aria-selected="true">GET</li>
+            <li role="option" aria-selected="false">POST</li>
+            <li role="option" aria-selected="false">PUT</li>
+            <li role="option" aria-selected="false">DELETE</li>
+          </ul>
+        </div>
         <div class="form-field url-field">
           <label for="admin-url">Admin URL</label>
           <input name="admin-url" id="admin-url" type="url" list="admin-url-list" required />
@@ -41,35 +52,22 @@
           </div>
         </div>
         <p class="button-wrapper">
-          <button type="submit" id="fetch" class="button">Fetch</button>
+          <button type="submit" id="send" class="button">Send</button>
           <button type="reset" id="site-reset" class="button outline">Reset</button>
         </p>
       </form>
     </div>
 
-    <!-- BODY FORM -->
+    <!-- BODY -->
     <div>
-      <form id="body-form">
+      <div id="body-field">
         <div class="form-field">
           <span id="editor-label" class="editor-label">Body</span>
           <div id="editor"></div>
+          <p id="payload-hint" class="editor-hint">The response is shown in the editor.</p>
           <p id="editor-hint" class="editor-hint">Press Escape then Tab to move focus out of the editor.</p>
         </div>
-        <div class="save-wrapper">
-          <div class="form-field picker-field">
-            <label for="method">Method</label>
-            <input name="method" id="method" type="text" aria-haspopup="listbox" value="POST" readonly />
-            <i class="symbol symbol-chevron"></i>
-            <ul class="menu" id="method-menu" aria-labelledby="method" role="listbox" hidden>
-              <li role="option" aria-selected="true">POST</li>
-              <li role="option" aria-selected="false">PUT</li>
-            </ul>
-          </div>
-          <p class="button-wrapper">
-            <button type="submit" id="save" disabled class="button">Save</button>
-          </p>
-        </div>
-      </form>
+      </div>
     </div>
 
     <!-- CONSOLE -->

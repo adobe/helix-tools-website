@@ -9,18 +9,18 @@
   gap: var(--spacing-s);
 }
 
+.admin-edit #admin-form .url-field {
+  margin-top: 0;
+}
+
 @media (width >= 720px) {
   .admin-edit #admin-form {
-    grid-template-columns: 1fr max-content;
+    grid-template-columns: 9rem 1fr max-content;
     gap: var(--spacing-l);
   }
 
   .admin-edit #admin-form .config-field {
     grid-column: 1 / span 2;
-  }
-
-  .admin-edit #admin-form .url-field {
-    margin-top: 0;
   }
 }
 
@@ -112,18 +112,6 @@
 
 .admin-edit #editor .cm-diagnostic-error {
   color: var(--red-1100);
-}
-
-.admin-edit #body-form .save-wrapper {
-  display: grid;
-  grid-template-columns: max-content max-content;
-  gap: var(--spacing-s);
-  margin-top: 0.5em;
-}
-
-.admin-edit #body-form .save-wrapper .button-wrapper {
-  align-self: flex-end;
-  margin: 0;
 }
 
 .admin-edit .status-light {
