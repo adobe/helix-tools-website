@@ -1496,3 +1496,7 @@
     top: var(--spacing-m);
   }
 }
+
+.webhook-modal [hidden] {
+  display: none;
+}
