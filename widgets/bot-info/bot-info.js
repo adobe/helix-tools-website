@@ -1,8 +1,10 @@
 import { toClassName, loadCSS } from '../../scripts/aem.js';
 import admin from '../../scripts/helix-admin.js';
 import decorateConsole, { logResponse, logMessage } from '../../blocks/console/console.js';
-import { parseUsersFromAccessConfig, buildAccessConfig } from '../../utils/users/users.js';
-import { createUserRow, collectUsers, userRowErrors } from '../../utils/users/user-row.js';
+import { parseUsersFromAccessConfig, buildAccessConfig, supportsImsGroups } from '../../utils/users/users.js';
+import {
+  createUserRow, collectUsers, userRowErrors, setUserRowImsGroups,
+} from '../../utils/users/user-row.js';
 import {
   CONTENT_SOURCE_KINDS,
   detectContentSourceKind,
@@ -142,12 +144,36 @@ async function loadConfig(api, { org, site, newOrg }, consoleBlock) {
   };
 }
 
+/**
+ * Read the current content-source selection from the form. DA is the default
+ * with a fixed URL; the advanced options override it.
+ *
+ * @returns {{kind: string, contentUrl: string, suffix: string}}
+ */
+function readContentSelection(widget, org, site) {
+  const useDifferent = widget.querySelector('.bot-info-advanced-check').checked;
+  const kind = useDifferent ? widget.querySelector('.bot-info-content-type').value : 'da';
+  const contentUrl = useDifferent
+    ? widget.querySelector('.bot-info-content-url').value.trim()
+    : `https://content.da.live/${org}/${site}/`;
+  const suffix = widget.querySelector('.bot-info-content-suffix').value.trim();
+  return { kind, contentUrl, suffix };
+}
+
 /** Render the editable user/content fields into the wizard form. */
 function renderForm(widget, config, {
   org, site, user, url, newOrg,
 }) {
   const orgList = widget.querySelector('.bot-info-user-list[data-scope="org"]');
   const siteList = widget.querySelector('.bot-info-user-list[data-scope="site"]');
+  const selectedSourceSupportsImsGroups = () => {
+    const { kind, contentUrl, suffix } = readContentSelection(widget, org, site);
+    return supportsImsGroups(buildContentSource(contentUrl, kind, suffix));
+  };
+  const updateUserMessaging = () => {
+    const imsGroups = selectedSourceSupportsImsGroups();
+    widget.querySelectorAll('.user-row').forEach((row) => setUserRowImsGroups(row, imsGroups));
+  };
 
   if (newOrg) {
     setHidden(widget.querySelector('.bot-info-org-users'), false);
@@ -167,7 +193,9 @@ function renderForm(widget, config, {
   widget.querySelectorAll('.bot-info-add-user').forEach((btn) => {
     const list = btn.dataset.scope === 'org' ? orgList : siteList;
     btn.addEventListener('click', () => {
-      const row = createUserRow({ roles: ['admin'] });
+      const row = createUserRow({ roles: ['admin'] }, {
+        imsGroups: selectedSourceSupportsImsGroups(),
+      });
       list.append(row);
       row.querySelector('.user-row-email').focus();
     });
@@ -219,6 +247,7 @@ function renderForm(widget, config, {
     setHidden(advanced, !on);
     setHidden(daDefault, on);
     updateUrlField();
+    updateUserMessaging();
   };
 
   // prefill from the existing content source, opening "advanced" for non-DA
@@ -246,24 +275,9 @@ function renderForm(widget, config, {
     updateSuffix();
     updatePlaceholder();
     updateUrlField();
+    updateUserMessaging();
   });
-}
-
-/**
- * Read the current content-source selection from the form. DA is the default
- * with a fixed URL; the advanced options override it. Shared by the review step
- * and the save so both reflect the same live form state.
- *
- * @returns {{kind: string, contentUrl: string, suffix: string}}
- */
-function readContentSelection(widget, org, site) {
-  const useDifferent = widget.querySelector('.bot-info-advanced-check').checked;
-  const kind = useDifferent ? widget.querySelector('.bot-info-content-type').value : 'da';
-  const contentUrl = useDifferent
-    ? widget.querySelector('.bot-info-content-url').value.trim()
-    : `https://content.da.live/${org}/${site}/`;
-  const suffix = widget.querySelector('.bot-info-content-suffix').value.trim();
-  return { kind, contentUrl, suffix };
+  urlInput.addEventListener('input', updateUserMessaging);
 }
 
 /**
