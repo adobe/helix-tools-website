@@ -2,7 +2,7 @@ import { registerToolReady } from '../../scripts/scripts.js';
 import { initConfigField, updateConfig } from '../../utils/config/config.js';
 import getAdminClient from '../../scripts/admin-compat.js';
 import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
-import { offerPathOnly } from './path-field.js';
+import { offerPathOnly, toSitePath } from './path-field.js';
 
 let admin;
 
@@ -344,9 +344,16 @@ async function init(doc) {
     error.setAttribute('aria-hidden', 'true');
     noResults.setAttribute('aria-hidden', 'true');
 
+    const formData = getFormData(form);
     const {
-      org, site, query, sitemap, queryType, path,
-    } = getFormData(form);
+      org, site, query, queryType,
+    } = formData;
+    const sitemap = toSitePath(formData.sitemap);
+    const path = toSitePath(formData.path);
+    // show the corrected paths; empty fields keep showing their default as placeholder
+    const { elements } = form;
+    if (elements.sitemap.value) elements.sitemap.value = sitemap;
+    if (elements.path.value) elements.path.value = path;
 
     try {
       clearResults(table);
