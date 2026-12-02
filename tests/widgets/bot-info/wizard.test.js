@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   detectContentSourceKind,
+  getContentEditUrl,
   buildContentSource,
   contentSourceChanged,
   installsContent,
@@ -138,6 +139,32 @@ describe('bot-info:wizard.js', () => {
 
     it('omits the suffix when none is provided', () => {
       assert.equal(buildContentSource('https://x.example.com', 'byom').suffix, undefined);
+    });
+  });
+
+  describe('getContentEditUrl', () => {
+    it('opens Source Bus content in the DA editor', () => {
+      assert.equal(
+        getContentEditUrl('org', 'site', 'aem', ''),
+        'https://da.live/#/org/site',
+      );
+    });
+
+    it('opens DA content URLs in the DA editor even when configured as BYOM', () => {
+      assert.equal(
+        getContentEditUrl('org', 'site', 'byom', 'https://content.da.live/org/site/'),
+        'https://da.live/#/org/site',
+      );
+    });
+
+    it('does not treat lookalike hosts as DA content URLs', () => {
+      const url = 'https://content.da.live.example.com/org/site/';
+      assert.equal(getContentEditUrl('org', 'site', 'byom', url), url);
+    });
+
+    it('keeps other BYOM content URLs unchanged', () => {
+      const url = 'https://example.com/content';
+      assert.equal(getContentEditUrl('org', 'site', 'byom', url), url);
     });
   });
 

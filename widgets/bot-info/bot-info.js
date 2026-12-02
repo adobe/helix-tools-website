@@ -8,6 +8,7 @@ import {
 import {
   CONTENT_SOURCE_KINDS,
   detectContentSourceKind,
+  getContentEditUrl,
   buildContentSource,
   contentSourceChanged,
   installsContent,
@@ -390,13 +391,11 @@ async function deleteApiKey(api, { org, site, newOrg }, tokenId, consoleBlock) {
 }
 
 /**
- * Point the "manage your content" link at the DA editor for DA and built-in
- * AEM sources (both are authored in DA), otherwise straight at the content
- * source URL.
+ * Point the "manage your content" link at DA for built-in AEM and DA content
+ * URLs, otherwise straight at the content source URL.
  */
 function setCreateContentLink(widget, org, site, kind, contentUrl) {
-  const daEdited = kind === 'da' || kind === 'aem';
-  const editUrl = daEdited ? `https://da.live/#/${org}/${site}` : contentUrl;
+  const editUrl = getContentEditUrl(org, site, kind, contentUrl);
   const contentSource = widget.querySelector('.bot-info-content-source');
   if (!contentSource) return;
   const link = document.createElement('a');

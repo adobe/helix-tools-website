@@ -37,6 +37,22 @@ export function detectContentSourceKind(url, type) {
 }
 
 /**
+ * Get the editing URL for a configured content source.
+ *
+ * @param {string} org
+ * @param {string} site
+ * @param {string} kind
+ * @param {string} contentUrl
+ * @returns {string}
+ */
+export function getContentEditUrl(org, site, kind, contentUrl) {
+  const isDAContent = /^https:\/\/content\.da\.live(?:\/|$)/i.test(contentUrl);
+  return kind === 'aem' || isDAContent
+    ? `https://da.live/#/${org}/${site}`
+    : contentUrl;
+}
+
+/**
  * Build a `content.source` object for the site config from a URL and the chosen
  * UI kind, ensuring DA URLs have a trailing slash. Google Drive URLs carry their
  * folder id in the trailing path segment. Built-in AEM sources only carry their
