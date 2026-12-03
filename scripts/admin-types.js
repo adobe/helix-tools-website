@@ -38,12 +38,21 @@
  */
 
 /**
+ * Options for config writes. `text` marks the body as raw file content (e.g. robots.txt);
+ * the adapter picks the wire format, so callers do not need to know the backend.
+ *
+ * @typedef {object} AdminConfigWriteOptions
+ * @property {AdminParams} [params]
+ * @property {boolean} [text]
+ */
+
+/**
  * @typedef {object} AdminConfigResource
  * @property {string} url
  * @property {(subpath: string) => AdminConfigResource} select
  * @property {(opts?: AdminRequestOptions) => Promise<AdminResponse>} read
- * @property {(body?: string|null, opts?: AdminRequestOptions) => Promise<AdminResponse>} update
- * @property {(body?: string|null, opts?: AdminRequestOptions) => Promise<AdminResponse>} create
+ * @property {(body?: string|null, opts?: AdminConfigWriteOptions) => Promise<AdminResponse>} update
+ * @property {(body?: string|null, opts?: AdminConfigWriteOptions) => Promise<AdminResponse>} create
  * @property {(opts?: AdminRequestOptions) => Promise<AdminResponse>} remove
  */
 

@@ -57,6 +57,23 @@ describe('aem-admin.js — H6 URL contract', () => {
       assert.equal(calls[0].url, 'https://api.aem.live/adobe/sites/x/config/robots.txt');
     });
 
+    // H6 rejects raw file content as text/plain or `{ txt }`; it accepts `{ body }` as JSON.
+    it('update(text, { text: true }) POSTs { body: text } as JSON', async () => {
+      await admin.config({ org: 'adobe', site: 'x' }).select('robots.txt').update('User-agent: *', { text: true });
+      assert.equal(calls[0].url, 'https://api.aem.live/adobe/sites/x/config/robots.txt');
+      assert.equal(calls[0].init.method, 'POST');
+      assert.deepEqual(JSON.parse(calls[0].init.body), { body: 'User-agent: *' });
+      assert.equal(calls[0].init.headers.get('content-type'), 'application/json');
+    });
+
+    it('robots.txt reads are unchanged GETs', async () => {
+      respond = () => new Response('User-agent: *', { status: 200, headers: { 'content-type': 'text/plain' } });
+      const res = await admin.config({ org: 'adobe', site: 'x' }).select('robots.txt').read();
+      assert.equal(calls[0].init.method, 'GET');
+      assert.equal(calls[0].init.body, undefined);
+      assert.equal(await res.text(), 'User-agent: *');
+    });
+
     it('select from org root descends into /{org}/config/ — not equivalent to config({org, site})', async () => {
       // Unlike H5 (where /config/{org} is a fixed prefix), H6's config.json IS
       // the org root's leaf, so descending from it does not reach the same

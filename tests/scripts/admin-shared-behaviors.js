@@ -162,6 +162,18 @@ export default function runSharedBehaviorTests(admin, versionParamKey) {
     });
   });
 
+  // Each adapter picks the wire format for raw file content; see the client-specific tests.
+  describe('opts.text (raw file content)', () => {
+    it('.update(text, { text: true }) POSTs to the same URL and keeps params', async () => {
+      const robots = admin.config({ org: 'adobe', site: 'x' }).select('robots.txt');
+      await robots.update('User-agent: *', { text: true, params: { versionName: 'v1' } });
+      const url = new URL(calls[0].url);
+      assert.equal(`${url.origin}${url.pathname}`, robots.url);
+      assert.equal(url.searchParams.get('versionName'), 'v1');
+      assert.equal(calls[0].init.method, 'POST');
+    });
+  });
+
   describe('opts.params (query string)', () => {
     it('.read({ params }) appends the query string', async () => {
       await admin.config({ org: 'adobe', site: 'x' }).select('versions/3.json').read({ params: { detail: 'full' } });
