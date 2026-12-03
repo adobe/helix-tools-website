@@ -1,8 +1,30 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { suggestPath } from '../../../tools/site-query/path-field.js';
+import { suggestPath, toSitePath } from '../../../tools/site-query/path-field.js';
 
 describe('site-query:path-field.js', () => {
+  describe('toSitePath', () => {
+    it('adds the missing leading slash', () => {
+      assert.equal(toSitePath('sitemap.xml'), '/sitemap.xml');
+      assert.equal(toSitePath('en/query-index.json'), '/en/query-index.json');
+    });
+
+    it('keeps a path that already starts with a slash', () => {
+      assert.equal(toSitePath('/sitemap-index.xml'), '/sitemap-index.xml');
+      assert.equal(toSitePath('/'), '/');
+    });
+
+    it('trims whitespace', () => {
+      assert.equal(toSitePath('  en/blog/ '), '/en/blog/');
+    });
+
+    it('falls back to the root for empty values', () => {
+      assert.equal(toSitePath(''), '/');
+      assert.equal(toSitePath('   '), '/');
+      assert.equal(toSitePath(undefined), '/');
+    });
+  });
+
   describe('suggestPath', () => {
     it('cuts a full URL down to its path', () => {
       assert.equal(suggestPath('https://www.ingredion.com/na/en-us/sitemap'), '/na/en-us/sitemap');
