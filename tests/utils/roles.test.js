@@ -11,9 +11,12 @@ describe('utils:roles.js', () => {
     });
 
     it('returns an empty set for a base role', () => {
-      assert.equal(getCoveredRoles(['author']).has('view'), true);
-      assert.equal(getCoveredRoles(['config']).size, 0);
       assert.equal(getCoveredRoles(['view']).size, 0);
+      assert.equal(getCoveredRoles(['config']).size, 0);
+    });
+
+    it('marks only view as covered when author is selected', () => {
+      assert.deepEqual([...getCoveredRoles(['author'])], ['view']);
     });
 
     it('marks view as covered by every role that grants its permissions', () => {
