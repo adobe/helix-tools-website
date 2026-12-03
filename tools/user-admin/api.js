@@ -50,6 +50,18 @@ export async function readSiteAccess(client, log) {
 /**
  * @param {AdminClient} client
  * @param {LogFn} log
+ * @returns {Promise<unknown>} parsed content config, or null when unavailable
+ */
+export async function readSiteContent(client, log) {
+  const res = await run(client, log, () => client.config().select('content.json').read(), {
+    policy: AuthMode.PREFLIGHT_AND_RETRY,
+  });
+  return res?.ok ? res.json() : null;
+}
+
+/**
+ * @param {AdminClient} client
+ * @param {LogFn} log
  * @param {object} access
  * @returns {Promise<boolean>}
  */

@@ -1,5 +1,6 @@
 import { registerToolReady } from '../../scripts/scripts.js';
 import { initConfigField, updateConfig } from '../../utils/config/config.js';
+import { offerPathOnly, toSitePath } from './path-field.js';
 import createSiteQueryApi from './api.js';
 
 function getFormData(form) {
@@ -297,6 +298,9 @@ async function init(doc) {
   const caption = table.querySelector('caption');
   let stopped = false;
 
+  offerPathOnly(form.elements.sitemap, { allowRoot: false });
+  offerPathOnly(form.elements.path);
+
   stopButton.addEventListener('click', () => {
     stopped = true;
     stopButton.setAttribute('aria-hidden', 'true');
@@ -311,9 +315,16 @@ async function init(doc) {
     error.setAttribute('aria-hidden', 'true');
     noResults.setAttribute('aria-hidden', 'true');
 
+    const formData = getFormData(form);
     const {
-      org, site, query, sitemap, queryType, path,
-    } = getFormData(form);
+      org, site, query, queryType,
+    } = formData;
+    const sitemap = toSitePath(formData.sitemap);
+    const path = toSitePath(formData.path);
+    // show the corrected paths; empty fields keep showing their default as placeholder
+    const { elements } = form;
+    if (elements.sitemap.value) elements.sitemap.value = sitemap;
+    if (elements.path.value) elements.path.value = path;
 
     try {
       clearResults(table);

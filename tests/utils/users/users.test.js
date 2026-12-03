@@ -6,9 +6,27 @@ import {
   isImsGroup,
   isValidUser,
   normalizeUser,
+  supportsImsGroups,
 } from '../../../utils/users/users.js';
 
 describe('utils/users/users.js', () => {
+  describe('supportsImsGroups', () => {
+    it('recognizes sourcebus and api.aem.live sources', () => {
+      assert.equal(supportsImsGroups({ type: 'sourcebus' }), true);
+      assert.equal(supportsImsGroups({ type: 'markup', url: 'https://api.aem.live/org/sites/site/source' }), true);
+    });
+
+    it('does not advertise groups for other or missing sources', () => {
+      [
+        undefined, null, {},
+        { type: 'markup', url: 'https://content.da.live/org/site/' },
+        { type: 'google' }, { type: 'onedrive' },
+        { url: 'https://api.aem.live.example.com/source' },
+        { url: 'http://api.aem.live/source' },
+      ].forEach((source) => assert.equal(supportsImsGroups(source), false));
+    });
+  });
+
   describe('normalizeUser', () => {
     it('trims emails', () => {
       assert.equal(normalizeUser('  a@b.com '), 'a@b.com');
