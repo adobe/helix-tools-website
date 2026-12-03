@@ -11,8 +11,19 @@ describe('utils:roles.js', () => {
     });
 
     it('returns an empty set for a base role', () => {
-      assert.equal(getCoveredRoles(['author']).size, 0);
+      assert.equal(getCoveredRoles(['view']).size, 0);
       assert.equal(getCoveredRoles(['config']).size, 0);
+    });
+
+    it('marks only view as covered when author is selected', () => {
+      assert.deepEqual([...getCoveredRoles(['author'])], ['view']);
+    });
+
+    it('marks view as covered by every role that grants its permissions', () => {
+      ['admin', 'author', 'publish', 'develop', 'config_admin'].forEach((role) => {
+        assert.ok(getCoveredRoles([role]).has('view'), `${role} should cover view`);
+      });
+      assert.ok(!getCoveredRoles(['config']).has('view'));
     });
 
     it('marks author as covered when publish is selected', () => {
@@ -31,7 +42,7 @@ describe('utils:roles.js', () => {
 
     it('marks all other roles as covered when admin is selected', () => {
       const covered = getCoveredRoles(['admin']);
-      ['author', 'publish', 'develop', 'config', 'config_admin'].forEach((role) => {
+      ['author', 'view', 'publish', 'develop', 'config', 'config_admin'].forEach((role) => {
         assert.ok(covered.has(role), `${role} should be covered`);
       });
       assert.ok(!covered.has('admin'));
@@ -87,7 +98,7 @@ describe('utils:roles-field.js', () => {
 
   it('keeps covered roles greyed out but enabled', () => {
     const field = createRolesField(['admin']);
-    assert.equal(field.querySelectorAll('.is-covered').length, 5);
+    assert.equal(field.querySelectorAll('.is-covered').length, 6);
     assert.equal(field.querySelectorAll('input:disabled').length, 0);
     assert.equal(field.querySelectorAll('input:checked').length, 1);
   });
