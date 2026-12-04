@@ -286,9 +286,39 @@ async function toolReady() {
   return toolReadinessPromise;
 }
 
-export function updateBannerHeight() {
-  const banner = document.querySelector('header .banner-wrapper');
-  document.documentElement.style.setProperty('--banner-height', `${banner?.getBoundingClientRect().height || 0}px`);
+/**
+ * Loads the site-wide banner from /banner.plain.html into the header if it has content,
+ * and adds the banner height to --header-height.
+ * @param {Document} doc The document
+ */
+async function loadBanner(doc) {
+  const header = doc.querySelector('header');
+  if (!header || getMetadata('supressframe')) return;
+  try {
+    const resp = await fetch('/banner.plain.html');
+    if (resp.status !== 200) return;
+    const content = document.createElement('main');
+    content.innerHTML = await resp.text();
+    if (!content.textContent.trim()) return;
+    const wrapper = document.createElement('div');
+    const banner = buildBlock('banner', '');
+    banner.replaceChildren(...content.childNodes);
+    wrapper.append(banner);
+    header.prepend(wrapper);
+    decorateBlock(banner);
+    await loadBlock(banner);
+    const root = document.documentElement;
+    const updateHeaderHeight = () => {
+      root.style.removeProperty('--header-height');
+      const base = parseFloat(getComputedStyle(root).getPropertyValue('--header-height'));
+      root.style.setProperty('--header-height', `${base + wrapper.offsetHeight}px`);
+    };
+    // the page is still hidden here: measure in the frame that shows it, before paint
+    requestAnimationFrame(updateHeaderHeight);
+    new ResizeObserver(updateHeaderHeight).observe(wrapper, { box: 'border-box' });
+  } catch {
+    // banner is optional
+  }
 }
 
 /**
@@ -300,16 +330,12 @@ async function loadEager(doc) {
   applyTheme(getStoredTheme());
   decorateTemplateAndTheme();
   loadThemeStyles();
-  const header = doc.querySelector('header');
-  const headerReady = header && !getMetadata('supressframe')
-    ? loadHeader(header)
-    : Promise.resolve();
   const main = doc.querySelector('main');
   if (main) {
     decorateMain(main);
-    await headerReady;
+    // insert the banner before the first paint to avoid a layout shift
+    await loadBanner(doc);
     document.body.classList.add('appear');
-    updateBannerHeight();
     await loadSection(main.querySelector('.section'), waitForFirstImage);
     await toolReady();
   }
@@ -336,6 +362,7 @@ async function loadLazy(doc) {
   const element = hash ? doc.getElementById(hash.substring(1)) : false;
   if (hash && element) element.scrollIntoView();
 
+  loadHeader(doc.querySelector('header'));
   loadFooter(doc.querySelector('footer'));
 
   loadCSS(`${window.hlx.codeBasePath}/styles/lazy-styles.css`);

@@ -95,7 +95,7 @@
 }
 
 .log-viewer .table {
-  max-height: min(calc(100dvh - var(--header-offset)), 800px);
+  max-height: min(calc(100dvh - var(--header-height)), 800px);
   margin-top: var(--spacing-l);
   padding-top: 0;
 }

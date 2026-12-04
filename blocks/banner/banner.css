@@ -1,7 +1,12 @@
+.banner-wrapper {
+  padding-bottom: var(--spacing-m);
+}
+
 .banner {
   padding: var(--spacing-m);
   background-color: var(--yellow-300);
   color: #000;
+  font-size: var(--body-size-m);
 }
 
 .banner a:any-link {

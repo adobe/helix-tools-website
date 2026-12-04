@@ -1,12 +1,9 @@
-import {
-  buildBlock, decorateBlock, getMetadata, loadBlock,
-} from '../../scripts/aem.js';
+import { getMetadata, loadBlock } from '../../scripts/aem.js';
 import {
   swapIcons,
   applyTheme,
   getStoredTheme,
   storeTheme,
-  updateBannerHeight,
 } from '../../scripts/scripts.js';
 import { loadFragment } from '../fragment/fragment.js';
 
@@ -338,36 +335,13 @@ export default async function decorate(block) {
     } else {
       tools.append(loginBlock);
     }
-    loadBlock(loginBlock);
+    await loadBlock(loginBlock);
   }
 
   const navWrapper = document.createElement('div');
   navWrapper.className = 'nav-wrapper';
   navWrapper.append(nav);
   block.replaceChildren(navWrapper);
-
-  try {
-    const bannerResponse = await fetch('/banner.plain.html');
-    if (bannerResponse.status === 200) {
-      const bannerContent = document.createElement('main');
-      bannerContent.innerHTML = await bannerResponse.text();
-      if (bannerContent.textContent.trim()) {
-        const bannerWrapper = document.createElement('div');
-        bannerWrapper.hidden = true;
-        const banner = buildBlock('banner', '');
-        banner.replaceChildren(...bannerContent.childNodes);
-        bannerWrapper.append(banner);
-        block.before(bannerWrapper);
-        decorateBlock(banner);
-        await loadBlock(banner);
-        bannerWrapper.hidden = false;
-        new ResizeObserver(updateBannerHeight).observe(bannerWrapper);
-        updateBannerHeight();
-      }
-    }
-  } catch {
-    // banner is optional
-  }
 
   // add experimental ribbon for pages with lab metadata
   const isLab = getMetadata('lab') === 'true';
