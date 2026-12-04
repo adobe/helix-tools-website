@@ -37,15 +37,3 @@ current coverage, and how to extend the checks.
 1. Install the [AEM CLI](https://github.com/adobe/helix-cli): `npm install -g @adobe/aem-cli`
 1. Start AEM Proxy: `aem up` (opens your browser at `http://localhost:3000`)
 1. Open the `helix-admin-website` directory in your favorite IDE and start coding :)
-
-## Header banner
-
-The header fetches `/banner.plain.html` on every page, including standalone tools.
-When the response is HTTP 200 with non-empty HTML, its content appears above the navigation.
-The banner uses a yellow background, black text and links, and medium padding.
-An empty or non-200 response leaves the header unchanged. No page metadata is needed.
-
-## Columns options
-
-Use `Columns (top)` to align column cells at the top when displayed side by side.
-Columns without this option remain vertically centered.

@@ -345,19 +345,26 @@ export default async function decorate(block) {
   navWrapper.append(nav);
   block.replaceChildren(navWrapper);
 
-  const bannerWrapper = document.createElement('div');
-  bannerWrapper.hidden = true;
-  const banner = buildBlock('banner', '');
-  bannerWrapper.append(banner);
-  block.before(bannerWrapper);
-  decorateBlock(banner);
-  await loadBlock(banner);
-  if (bannerWrapper.isConnected && !bannerWrapper.hidden) {
-    const updateHeight = () => {
-      document.documentElement.style.setProperty('--banner-height', `${bannerWrapper.getBoundingClientRect().height}px`);
-    };
-    new ResizeObserver(updateHeight).observe(bannerWrapper);
-    updateHeight();
+  const bannerResponse = await fetch('/banner.plain.html');
+  if (bannerResponse.status === 200) {
+    const bannerContent = document.createElement('main');
+    bannerContent.innerHTML = await bannerResponse.text();
+    if (bannerContent.textContent.trim()) {
+      const bannerWrapper = document.createElement('div');
+      bannerWrapper.hidden = true;
+      const banner = buildBlock('banner', '');
+      banner.replaceChildren(...bannerContent.childNodes);
+      bannerWrapper.append(banner);
+      block.before(bannerWrapper);
+      decorateBlock(banner);
+      await loadBlock(banner);
+      bannerWrapper.hidden = false;
+      const updateHeight = () => {
+        document.documentElement.style.setProperty('--banner-height', `${bannerWrapper.getBoundingClientRect().height}px`);
+      };
+      new ResizeObserver(updateHeight).observe(bannerWrapper);
+      updateHeight();
+    }
   }
 
   // add experimental ribbon for pages with lab metadata
