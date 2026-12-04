@@ -34,7 +34,7 @@
   --type-body-xs-lh: var(--line-height-l);
 
   /* Navigation */
-  --nav-height: var(--header-height);
+  --nav-height: var(--header-offset);
   --nav-z-index: 9999;
 
   /* Background */

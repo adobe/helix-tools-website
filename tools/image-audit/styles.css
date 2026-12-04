@@ -216,7 +216,7 @@ label, legend, .field-help-text, .form-error {
 @media (width >= 1200px) {
   .image-audit main[data-canvas] {
     max-width: calc(100vw - (2 * var(--horizontal-spacing)));
-    min-height: calc(100dvh - (2.2 * var(--header-height)));
+    min-height: calc(100dvh - var(--header-offset) - (1.2 * var(--header-height)));
     padding-right: calc(100vw - 340px - (2 * var(--horizontal-spacing)));
     padding-bottom: var(--horizontal-spacing);
   }

@@ -20,7 +20,7 @@ body.media-library main {
   min-height: 0;
   max-width: none;
   margin: 0;
-  padding: var(--header-height, 60px) 0 0;
+  padding: var(--header-offset, 60px) 0 0;
   overflow: hidden;
   border: 1px solid light-dark(var(--gray-200), var(--gray-600));
 }

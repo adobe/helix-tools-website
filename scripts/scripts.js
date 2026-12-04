@@ -286,6 +286,11 @@ async function toolReady() {
   return toolReadinessPromise;
 }
 
+export function updateBannerHeight() {
+  const banner = document.querySelector('header .banner-wrapper');
+  document.documentElement.style.setProperty('--banner-height', `${banner?.getBoundingClientRect().height || 0}px`);
+}
+
 /**
  * Loads everything needed to get to LCP.
  * @param {Element} doc The container element
@@ -295,10 +300,16 @@ async function loadEager(doc) {
   applyTheme(getStoredTheme());
   decorateTemplateAndTheme();
   loadThemeStyles();
+  const header = doc.querySelector('header');
+  const headerReady = header && !getMetadata('supressframe')
+    ? loadHeader(header)
+    : Promise.resolve();
   const main = doc.querySelector('main');
   if (main) {
     decorateMain(main);
+    await headerReady;
     document.body.classList.add('appear');
+    updateBannerHeight();
     await loadSection(main.querySelector('.section'), waitForFirstImage);
     await toolReady();
   }
@@ -325,7 +336,6 @@ async function loadLazy(doc) {
   const element = hash ? doc.getElementById(hash.substring(1)) : false;
   if (hash && element) element.scrollIntoView();
 
-  loadHeader(doc.querySelector('header'));
   loadFooter(doc.querySelector('footer'));
 
   loadCSS(`${window.hlx.codeBasePath}/styles/lazy-styles.css`);

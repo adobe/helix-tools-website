@@ -12,7 +12,7 @@ body.modal-open {
   position: relative;
   width: calc(100vw - 48px);
   max-width: 900px;
-  max-height: calc(100dvh - (2 * var(--header-height)));
+  max-height: calc(100dvh - var(--header-offset) - var(--header-height));
   padding: 0;
   border: 1px solid var(--color-border);
   background-color: var(--color-background);
@@ -24,7 +24,7 @@ body.modal-open {
   overflow-y: auto;
   overscroll-behavior: none;
   width: 100%;
-  max-height: calc(100dvh - (2 * var(--header-height)) - 48px);
+  max-height: calc(100dvh - var(--header-offset) - var(--header-height) - 48px);
   padding: 24px;
   padding-top: 0;
   margin-top: 44px;
@@ -36,7 +36,7 @@ body.modal-open {
   }
   
   .modal dialog .modal-content {
-    max-height: calc(100dvh - (2 * var(--header-height)) - 64px);
+    max-height: calc(100dvh - var(--header-offset) - var(--header-height) - 64px);
     padding: 32px;
     padding-top: 0;
   }
