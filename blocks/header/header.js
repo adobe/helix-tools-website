@@ -1,4 +1,6 @@
-import { getMetadata, loadBlock } from '../../scripts/aem.js';
+import {
+  buildBlock, decorateBlock, getMetadata, loadBlock,
+} from '../../scripts/aem.js';
 import {
   swapIcons,
   applyTheme,
@@ -342,6 +344,21 @@ export default async function decorate(block) {
   navWrapper.className = 'nav-wrapper';
   navWrapper.append(nav);
   block.replaceChildren(navWrapper);
+
+  const bannerWrapper = document.createElement('div');
+  bannerWrapper.hidden = true;
+  const banner = buildBlock('banner', '');
+  bannerWrapper.append(banner);
+  block.before(bannerWrapper);
+  decorateBlock(banner);
+  await loadBlock(banner);
+  if (bannerWrapper.isConnected && !bannerWrapper.hidden) {
+    const updateHeight = () => {
+      document.documentElement.style.setProperty('--banner-height', `${bannerWrapper.getBoundingClientRect().height}px`);
+    };
+    new ResizeObserver(updateHeight).observe(bannerWrapper);
+    updateHeight();
+  }
 
   // add experimental ribbon for pages with lab metadata
   const isLab = getMetadata('lab') === 'true';

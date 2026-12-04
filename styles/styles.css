@@ -124,8 +124,8 @@ header {
   position: fixed;
   top: 0;
   width: 100%;
-  min-height: var(--header-height);
-  height: var(--header-height);
+  min-height: calc(var(--header-height) + var(--banner-height, 0px));
+  height: calc(var(--header-height) + var(--banner-height, 0px));
   background-color: var(--color-background);
   z-index: 9999;
   transition: height 0.2s, min-height 0.2s;
@@ -134,7 +134,7 @@ header {
 main {
   max-width: 1200px;
   margin: 0 var(--horizontal-spacing);
-  padding: var(--header-height) 0;
+  padding: calc(var(--header-height) + var(--banner-height, 0px)) 0 var(--header-height);
   border-radius: var(--rounding-xl);
   background-color: var(--color-background);
 }
