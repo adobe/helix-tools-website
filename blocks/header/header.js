@@ -246,7 +246,10 @@ async function loadBanner(header) {
         return;
       }
       const base = parseFloat(getComputedStyle(root).getPropertyValue('--header-height'));
-      root.style.setProperty('--header-height', `${base + wrapper.offsetHeight}px`);
+      // an overlaid (fixed) banner on mobile doesn't take space in the header
+      if (getComputedStyle(wrapper).position !== 'fixed') {
+        root.style.setProperty('--header-height', `${base + wrapper.offsetHeight}px`);
+      }
       root.style.setProperty('--banner-height', `${wrapper.offsetHeight}px`);
     };
     updateHeaderHeight();

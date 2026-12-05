@@ -2,10 +2,19 @@
 header.header-wrapper {
   padding: var(--spacing-xs) var(--horizontal-spacing);
 
+  /* mobile: the banner overlays the page, so its late arrival doesn't shift content */
   .banner-wrapper {
-    position: relative;
+    position: fixed;
+    inset: 0 0 auto;
     z-index: 3;
-    margin-inline: calc(-1 * var(--horizontal-spacing));
+    box-shadow: var(--shadow-default);
+
+    @media (width >= 900px) {
+      position: relative;
+      inset: auto;
+      margin-inline: calc(-1 * var(--horizontal-spacing));
+      box-shadow: none;
+    }
   }
 
   &:has(.experimental-ribbon) {
@@ -17,7 +26,9 @@ header.header-wrapper {
   }
 
   &:has(.banner) {
-    padding-top: 0;
+    @media (width >= 900px) {
+      padding-top: 0;
+    }
   }
 
   .header {

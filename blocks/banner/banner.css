@@ -1,5 +1,7 @@
-.banner-wrapper {
-  padding-bottom: var(--spacing-m);
+ @media (width >= 900px) {
+  .banner-wrapper {
+    padding-bottom: var(--spacing-m);
+  }
 }
 
 .banner {
