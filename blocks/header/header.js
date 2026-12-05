@@ -1,6 +1,4 @@
-import {
-  buildBlock, decorateBlock, getMetadata, loadBlock,
-} from '../../scripts/aem.js';
+import { getMetadata, loadBlock } from '../../scripts/aem.js';
 import {
   swapIcons,
   applyTheme,
@@ -214,58 +212,10 @@ function toggleNav(button, sections) {
 }
 
 /**
- * Loads the site-wide banner from /banner.plain.html into the header if it has content,
- * and adds the banner height to --header-height.
- * @param {Element} header The header element
- */
-async function loadBanner(header) {
-  try {
-    const resp = await fetch('/banner.plain.html');
-    if (resp.status !== 200) return;
-    const content = document.createElement('main');
-    content.innerHTML = await resp.text();
-    if (!content.textContent.trim()) return;
-    const wrapper = document.createElement('div');
-    wrapper.hidden = true;
-    const banner = buildBlock('banner', '');
-    banner.replaceChildren(...content.childNodes);
-    wrapper.append(banner);
-    header.prepend(wrapper);
-    decorateBlock(banner);
-    await loadBlock(banner);
-    // the banner block removes itself if the user dismissed it
-    if (!wrapper.isConnected) return;
-    wrapper.hidden = false;
-    const root = document.documentElement;
-    // --banner-height only positions the fixed experimental ribbon below the banner
-    const updateHeaderHeight = (entries, observer) => {
-      root.style.removeProperty('--header-height');
-      root.style.removeProperty('--banner-height');
-      if (!wrapper.isConnected) {
-        observer?.disconnect();
-        return;
-      }
-      const base = parseFloat(getComputedStyle(root).getPropertyValue('--header-height'));
-      // an overlaid (fixed) banner on mobile doesn't take space in the header
-      if (getComputedStyle(wrapper).position !== 'fixed') {
-        root.style.setProperty('--header-height', `${base + wrapper.offsetHeight}px`);
-      }
-      root.style.setProperty('--banner-height', `${wrapper.offsetHeight}px`);
-    };
-    updateHeaderHeight();
-    new ResizeObserver(updateHeaderHeight).observe(wrapper, { box: 'border-box' });
-  } catch {
-    // banner is optional
-  }
-}
-
-/**
  * loads and decorates the header
  * @param {Element} block The header block element
  */
 export default async function decorate(block) {
-  loadBanner(block.parentElement);
-
   // load nav as fragment
   const navMeta = getMetadata('nav');
   const navPath = navMeta ? new URL(navMeta, window.location).pathname : '/nav';

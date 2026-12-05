@@ -1,52 +1,91 @@
- @media (width >= 900px) {
-  .banner-wrapper {
-    padding-bottom: var(--spacing-m);
+/* the banner overlays the bottom of the page, so its arrival doesn't shift content */
+.banner-wrapper {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 100;
+  padding: var(--spacing-m) var(--horizontal-spacing);
+  background-color: var(--yellow-300);
+  box-shadow: 0 -1px 6px 0 var(--transparent-black-300);
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* slide in from the bottom when it is shown */
+  @starting-style {
+    transform: translateY(100%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
+/* same content width as the header navigation */
 .banner {
-  position: relative;
-  padding: var(--spacing-m) calc(var(--spacing-m) + 44px) var(--spacing-m) var(--spacing-m);
-  background-color: var(--yellow-300);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-m);
+  max-width: 1200px;
+  margin: 0 auto;
   color: #000;
   font-size: var(--body-size-m);
 }
 
-.banner .banner-close {
-  position: absolute;
-  top: 50%;
-  right: var(--spacing-xs);
-  transform: translateY(-50%);
-  width: 44px;
-  height: 44px;
+.banner .banner-content {
+  flex: 1;
+}
+
+/* a black spectrum outline button, matching the banner text */
+.banner .banner-close.button.outline {
+  flex-shrink: 0;
+  border-color: #000;
+  background-color: transparent;
   color: #000;
-  cursor: pointer;
 }
 
-.banner .banner-close::before,
-.banner .banner-close::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 20px;
-  height: 2px;
-  border-radius: 2px;
-  background-color: currentcolor;
-  transform: translate(-50%, -50%) rotate(45deg);
-}
-
-.banner .banner-close::after {
-  transform: translate(-50%, -50%) rotate(-45deg);
-}
-
-.banner .banner-close:hover {
+.banner .banner-close.button.outline:hover,
+.banner .banner-close.button.outline:focus {
+  border-color: #000;
   background-color: var(--transparent-black-100);
+  color: #000;
 }
 
-.banner .banner-close:focus-visible {
+.banner .banner-close.button.outline:focus-visible {
   outline: 2px solid #000;
-  outline-offset: -4px;
+  outline-offset: 2px;
+}
+
+/* mobile: an X icon instead of the OK label, like the header's icon-only buttons */
+@media (width < 900px) {
+  .banner .banner-close.button.outline,
+  .banner .banner-close.button.outline:hover,
+  .banner .banner-close.button.outline:focus {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-color: transparent;
+    border-radius: 0;
+  }
+
+  .banner .banner-close .banner-close-label {
+    display: none;
+  }
+
+  .banner .banner-close::before,
+  .banner .banner-close::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 20px;
+    height: 2px;
+    border-radius: 2px;
+    background-color: currentcolor;
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+
+  .banner .banner-close::after {
+    transform: translate(-50%, -50%) rotate(-45deg);
+  }
 }
 
 .banner a:any-link {
@@ -59,10 +98,10 @@
   margin-bottom: 0.25em;
 }
 
-.banner > .section > .default-content-wrapper > :first-child {
+.banner .default-content-wrapper > :first-child {
   margin-top: 0;
 }
 
-.banner > .section > .default-content-wrapper > :last-child {
+.banner .default-content-wrapper > :last-child {
   margin-bottom: 0;
 }

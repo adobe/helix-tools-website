@@ -22,20 +22,28 @@ export default async function decorate(block) {
   decorateMain(block);
   await loadSections(block);
 
+  const content = document.createElement('div');
+  content.className = 'banner-content';
+  content.append(...block.children);
+
   const close = document.createElement('button');
   close.type = 'button';
-  close.className = 'banner-close';
-  close.setAttribute('aria-label', 'Dismiss announcement');
+  close.className = 'button outline banner-close';
+  const label = document.createElement('span');
+  label.className = 'banner-close-label';
+  label.textContent = 'OK';
+  close.append(label);
+  close.setAttribute('aria-label', 'OK, dismiss announcement');
   close.addEventListener('click', () => {
     try {
       localStorage.setItem(DISMISSED_KEY, text);
     } catch {
       // without storage, the banner shows again on the next page
     }
-    // keep keyboard focus in the header instead of dropping it to the page start
-    const next = block.closest('header')?.querySelector('.header a[href], .header button, .header [tabindex="0"]');
+    // move keyboard focus on to the header, which follows the banner in the tab order
+    const next = document.querySelector('header .header :is(a[href], button, [tabindex="0"])');
     block.parentElement.remove();
     next?.focus();
   });
-  block.append(close);
+  block.append(content, close);
 }
