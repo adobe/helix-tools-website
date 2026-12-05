@@ -3,10 +3,47 @@
 }
 
 .banner {
-  padding: var(--spacing-m);
+  position: relative;
+  padding: var(--spacing-m) calc(var(--spacing-m) + 44px) var(--spacing-m) var(--spacing-m);
   background-color: var(--yellow-300);
   color: #000;
   font-size: var(--body-size-m);
+}
+
+.banner .banner-close {
+  position: absolute;
+  top: var(--spacing-xs);
+  right: var(--spacing-xs);
+  width: 44px;
+  height: 44px;
+  color: #000;
+  cursor: pointer;
+}
+
+.banner .banner-close::before,
+.banner .banner-close::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 2px;
+  border-radius: 2px;
+  background-color: currentcolor;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.banner .banner-close::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.banner .banner-close:hover {
+  background-color: var(--transparent-black-100);
+}
+
+.banner .banner-close:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: -4px;
 }
 
 .banner a:any-link {

@@ -307,14 +307,20 @@ async function loadBanner(doc) {
     header.prepend(wrapper);
     decorateBlock(banner);
     await loadBlock(banner);
+    // the banner block removes itself if the user dismissed it
+    if (!wrapper.isConnected) return;
     const root = document.documentElement;
-    const updateHeaderHeight = () => {
+    const updateHeaderHeight = (entries, observer) => {
       root.style.removeProperty('--header-height');
+      if (!wrapper.isConnected) {
+        observer?.disconnect();
+        return;
+      }
       const base = parseFloat(getComputedStyle(root).getPropertyValue('--header-height'));
       root.style.setProperty('--header-height', `${base + wrapper.offsetHeight}px`);
     };
     // the page is still hidden here: measure in the frame that shows it, before paint
-    requestAnimationFrame(updateHeaderHeight);
+    requestAnimationFrame(() => updateHeaderHeight());
     new ResizeObserver(updateHeaderHeight).observe(wrapper, { box: 'border-box' });
   } catch {
     // banner is optional
