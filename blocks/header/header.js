@@ -237,14 +237,17 @@ async function loadBanner(header) {
     if (!wrapper.isConnected) return;
     wrapper.hidden = false;
     const root = document.documentElement;
+    // --banner-height only positions the fixed experimental ribbon below the banner
     const updateHeaderHeight = (entries, observer) => {
       root.style.removeProperty('--header-height');
+      root.style.removeProperty('--banner-height');
       if (!wrapper.isConnected) {
         observer?.disconnect();
         return;
       }
       const base = parseFloat(getComputedStyle(root).getPropertyValue('--header-height'));
       root.style.setProperty('--header-height', `${base + wrapper.offsetHeight}px`);
+      root.style.setProperty('--banner-height', `${wrapper.offsetHeight}px`);
     };
     updateHeaderHeight();
     new ResizeObserver(updateHeaderHeight).observe(wrapper, { box: 'border-box' });

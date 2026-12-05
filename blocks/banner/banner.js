@@ -32,7 +32,10 @@ export default async function decorate(block) {
     } catch {
       // without storage, the banner shows again on the next page
     }
+    // keep keyboard focus in the header instead of dropping it to the page start
+    const next = block.closest('header')?.querySelector('.header a[href], .header button, .header [tabindex="0"]');
     block.parentElement.remove();
+    next?.focus();
   });
   block.append(close);
 }

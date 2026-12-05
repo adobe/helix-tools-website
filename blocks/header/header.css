@@ -3,6 +3,8 @@ header.header-wrapper {
   padding: var(--spacing-xs) var(--horizontal-spacing);
 
   .banner-wrapper {
+    position: relative;
+    z-index: 3;
     margin-inline: calc(-1 * var(--horizontal-spacing));
   }
 
@@ -230,14 +232,14 @@ header.header-wrapper {
 
       @media (width >= 900px) {
         position: fixed;
-        top: 0;
+        top: var(--banner-height, 0);
         left: 50%;
         transform: translateX(-50%);
         margin: 0;
       }
 
       @media (width >= 1500px) {
-        top: 30px;
+        top: calc(30px + var(--banner-height, 0px));
         left: -105px;
         width: 300px;
         border-radius: 0;
@@ -248,7 +250,7 @@ header.header-wrapper {
 
     .experimental-tooltip {
       position: fixed;
-      top: 42px;
+      top: calc(42px + var(--banner-height, 0px));
       left: 12px;
       width: min(22rem, calc(100vw - 2rem));
       padding: var(--spacing-s) var(--spacing-m);
@@ -269,7 +271,7 @@ header.header-wrapper {
       z-index: 11;
 
       @media (width >= 900px) {
-        top: 84px;
+        top: calc(84px + var(--banner-height, 0px));
         left: 24px;
       }
     }
