@@ -287,47 +287,6 @@ async function toolReady() {
 }
 
 /**
- * Loads the site-wide banner from /banner.plain.html into the header if it has content,
- * and adds the banner height to --header-height.
- * @param {Document} doc The document
- */
-async function loadBanner(doc) {
-  const header = doc.querySelector('header');
-  if (!header || getMetadata('supressframe')) return;
-  try {
-    const resp = await fetch('/banner.plain.html');
-    if (resp.status !== 200) return;
-    const content = document.createElement('main');
-    content.innerHTML = await resp.text();
-    if (!content.textContent.trim()) return;
-    const wrapper = document.createElement('div');
-    const banner = buildBlock('banner', '');
-    banner.replaceChildren(...content.childNodes);
-    wrapper.append(banner);
-    header.prepend(wrapper);
-    decorateBlock(banner);
-    await loadBlock(banner);
-    // the banner block removes itself if the user dismissed it
-    if (!wrapper.isConnected) return;
-    const root = document.documentElement;
-    const updateHeaderHeight = (entries, observer) => {
-      root.style.removeProperty('--header-height');
-      if (!wrapper.isConnected) {
-        observer?.disconnect();
-        return;
-      }
-      const base = parseFloat(getComputedStyle(root).getPropertyValue('--header-height'));
-      root.style.setProperty('--header-height', `${base + wrapper.offsetHeight}px`);
-    };
-    // the page is still hidden here: measure in the frame that shows it, before paint
-    requestAnimationFrame(() => updateHeaderHeight());
-    new ResizeObserver(updateHeaderHeight).observe(wrapper, { box: 'border-box' });
-  } catch {
-    // banner is optional
-  }
-}
-
-/**
  * Loads everything needed to get to LCP.
  * @param {Element} doc The container element
  */
@@ -339,8 +298,6 @@ async function loadEager(doc) {
   const main = doc.querySelector('main');
   if (main) {
     decorateMain(main);
-    // insert the banner before the first paint to avoid a layout shift
-    await loadBanner(doc);
     document.body.classList.add('appear');
     await loadSection(main.querySelector('.section'), waitForFirstImage);
     await toolReady();
