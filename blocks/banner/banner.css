@@ -1,0 +1,68 @@
+ @media (width >= 900px) {
+  .banner-wrapper {
+    padding-bottom: var(--spacing-m);
+  }
+}
+
+.banner {
+  position: relative;
+  padding: var(--spacing-m) calc(var(--spacing-m) + 44px) var(--spacing-m) var(--spacing-m);
+  background-color: var(--yellow-300);
+  color: #000;
+  font-size: var(--body-size-m);
+}
+
+.banner .banner-close {
+  position: absolute;
+  top: 50%;
+  right: var(--spacing-xs);
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  color: #000;
+  cursor: pointer;
+}
+
+.banner .banner-close::before,
+.banner .banner-close::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 2px;
+  border-radius: 2px;
+  background-color: currentcolor;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.banner .banner-close::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.banner .banner-close:hover {
+  background-color: var(--transparent-black-100);
+}
+
+.banner .banner-close:focus-visible {
+  outline: 2px solid #000;
+  outline-offset: -4px;
+}
+
+.banner a:any-link {
+  color: #000;
+  text-decoration: underline;
+}
+
+.banner p {
+  margin-top: 0.25em;
+  margin-bottom: 0.25em;
+}
+
+.banner > .section > .default-content-wrapper > :first-child {
+  margin-top: 0;
+}
+
+.banner > .section > .default-content-wrapper > :last-child {
+  margin-bottom: 0;
+}
