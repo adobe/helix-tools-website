@@ -2,6 +2,7 @@ import { loadSections } from '../../scripts/aem.js';
 import { decorateMain } from '../../scripts/scripts.js';
 
 const DISMISSED_KEY = 'aem-banner-dismissed';
+const TYPES = ['info', 'warn', 'error'];
 
 function getDismissed() {
   try {
@@ -11,16 +12,40 @@ function getDismissed() {
   }
 }
 
+/**
+ * Whether the banner was dismissed, i.e. it isn't newer than the last dismissal.
+ * A missing or unparseable banner date counts as not newer; a missing or
+ * unparseable dismissal value (e.g. from an earlier version) counts as none.
+ *
+ * @param {string|null} dismissed the stored dismissal date
+ * @param {string} lastModified the banner's Last-Modified date
+ * @returns {boolean}
+ */
+export function isDismissed(dismissed, lastModified) {
+  const dismissedAt = Date.parse(dismissed);
+  if (Number.isNaN(dismissedAt)) return false;
+  return !(Date.parse(lastModified) > dismissedAt);
+}
+
 export default async function decorate(block) {
-  // remember the dismissed text, so a new announcement shows again
-  const text = block.textContent.trim();
-  if (getDismissed() === text) {
+  // a newer banner shows again after a dismissal
+  const { lastModified } = block.dataset;
+  if (isDismissed(getDismissed(), lastModified)) {
     block.parentElement.remove();
     return;
   }
 
   decorateMain(block);
   await loadSections(block);
+
+  // the type comes from the "Banner Type" section metadata, defaulting to info
+  const type = block.querySelector('.section[data-banner-type]')?.dataset.bannerType.trim().toLowerCase();
+  block.parentElement.classList.add(`banner-${TYPES.includes(type) ? type : 'info'}`);
+
+  // keep the current page (e.g. a tool in use) open when following a banner link
+  block.querySelectorAll('a[href]').forEach((a) => {
+    a.target = '_blank';
+  });
 
   const content = document.createElement('div');
   content.className = 'banner-content';
@@ -36,7 +61,8 @@ export default async function decorate(block) {
   close.setAttribute('aria-label', 'OK, dismiss announcement');
   close.addEventListener('click', () => {
     try {
-      localStorage.setItem(DISMISSED_KEY, text);
+      // without a Last-Modified header, remember when it was dismissed instead
+      localStorage.setItem(DISMISSED_KEY, lastModified || new Date().toUTCString());
     } catch {
       // without storage, the banner shows again on the next page
     }

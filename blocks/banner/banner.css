@@ -1,10 +1,15 @@
 /* the banner overlays the bottom of the page, so its arrival doesn't shift content */
 .banner-wrapper {
+  /* info (default): white on blue */
+  --banner-background: var(--blue-900);
+  --banner-color: #fff;
+  --banner-hover: var(--transparent-white-200);
+
   position: fixed;
   inset: auto 0 0;
   z-index: 100;
   padding: var(--spacing-m) var(--horizontal-spacing);
-  background-color: var(--yellow-300);
+  background-color: var(--banner-background);
   box-shadow: 0 -1px 6px 0 var(--transparent-black-300);
   transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 
@@ -18,6 +23,18 @@
   }
 }
 
+/* warn: black on yellow */
+.banner-wrapper.banner-warn {
+  --banner-background: var(--yellow-300);
+  --banner-color: #000;
+  --banner-hover: var(--transparent-black-100);
+}
+
+/* error: white on red */
+.banner-wrapper.banner-error {
+  --banner-background: var(--red-900);
+}
+
 /* same content width as the header navigation */
 .banner {
   display: flex;
@@ -25,7 +42,7 @@
   gap: var(--spacing-m);
   max-width: 1200px;
   margin: 0 auto;
-  color: #000;
+  color: var(--banner-color);
   font-size: var(--body-size-m);
 }
 
@@ -33,23 +50,23 @@
   flex: 1;
 }
 
-/* a black spectrum outline button, matching the banner text */
+/* an outline button in the banner's text color */
 .banner .banner-close.button.outline {
   flex-shrink: 0;
-  border-color: #000;
+  border-color: var(--banner-color);
   background-color: transparent;
-  color: #000;
+  color: var(--banner-color);
 }
 
 .banner .banner-close.button.outline:hover,
 .banner .banner-close.button.outline:focus {
-  border-color: #000;
-  background-color: var(--transparent-black-100);
-  color: #000;
+  border-color: var(--banner-color);
+  background-color: var(--banner-hover);
+  color: var(--banner-color);
 }
 
 .banner .banner-close.button.outline:focus-visible {
-  outline: 2px solid #000;
+  outline: 2px solid var(--banner-color);
   outline-offset: 2px;
 }
 
@@ -89,7 +106,7 @@
 }
 
 .banner a:any-link {
-  color: #000;
+  color: var(--banner-color);
   text-decoration: underline;
 }
 

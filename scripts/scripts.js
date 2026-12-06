@@ -292,6 +292,7 @@ async function toolReady() {
  */
 async function loadBanner() {
   if (getMetadata('supressframe')) return;
+  if (new URLSearchParams(window.location.search).get('banner') === 'false') return;
   try {
     const resp = await fetch('/banner.plain.html');
     if (resp.status !== 200) return;
@@ -301,11 +302,13 @@ async function loadBanner() {
     const wrapper = document.createElement('div');
     wrapper.hidden = true;
     const banner = buildBlock('banner', '');
-    banner.replaceChildren(...content.childNodes);
+    banner.dataset.lastModified = resp.headers.get('last-modified') || '';
     wrapper.append(banner);
     // first in the tab order, although it is shown at the bottom
     document.body.prepend(wrapper);
     decorateBlock(banner);
+    // add the content after decorateBlock(), which would treat its divs as block cells
+    banner.replaceChildren(...content.childNodes);
     await loadBlock(banner);
     wrapper.hidden = false;
   } catch {
