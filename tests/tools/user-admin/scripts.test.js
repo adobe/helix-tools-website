@@ -86,7 +86,22 @@ describe('user-admin:user-admin.js', () => {
     api.respond('getConfigOrg', { status: 200, body: { users: [] } });
   });
 
-  afterEach(() => {
+  // Saving or deleting a user reloads the list in the background. Let that finish within the
+  // test that started it, so it can't overwrite the next test's list with a stale result.
+  const settle = async () => {
+    let seen = -1;
+    let quietPolls = 0;
+    await waitFor(() => {
+      const activity = api.calls.length + probes.length;
+      const loading = !!document.querySelector('#users-container .loading');
+      quietPolls = !loading && activity === seen ? quietPolls + 1 : 0;
+      seen = activity;
+      return quietPolls >= 5;
+    });
+  };
+
+  afterEach(async () => {
+    await settle();
     const { violations } = api;
     api.uninstall();
     api.reset();
@@ -205,6 +220,8 @@ describe('user-admin:user-admin.js', () => {
   it('keeps writing to the loaded org after the form inputs change', async () => {
     api.respond('getConfigOrg', { status: 200, body: ORG_USERS });
     api.respond('updateConfigOrgSub', { status: 200, body: {} });
+    // the reload after saving reads the changed inputs (otherorg/othersite); let it fail fast
+    api.respond('getConfigSiteSub', { status: 404 });
     await load();
 
     document.getElementById('org').value = 'otherorg';
