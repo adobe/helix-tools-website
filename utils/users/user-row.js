@@ -4,7 +4,7 @@
  * Consumers are responsible for loading `user-row.css` and
  * `../roles/roles-field.css`.
  */
-import { createRolesField } from '../roles/roles-field.js';
+import { createRolesField, setViewRoleAvailable } from '../roles/roles-field.js';
 import { normalizeUser, isImsGroup, isValidUser } from './users.js';
 
 const IMS_GROUP_HINT = 'IMS groups only work on sites using api.aem.live. Contact Adobe via your Slack or Teams channel for details.';
@@ -28,6 +28,8 @@ export function setUserRowImsGroups(row, imsGroups) {
   hint.hidden = !imsGroups || !isImsGroup(input.value);
   if (hint.hidden) input.removeAttribute('aria-describedby');
   else input.setAttribute('aria-describedby', hint.id);
+  // `view` is gated on sourcebus, the same condition as IMS groups.
+  setViewRoleAvailable(row.querySelector('.roles-field'), imsGroups);
 }
 
 /**
