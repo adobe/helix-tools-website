@@ -32,6 +32,17 @@ export function applyRoleHierarchy(container, selectedRole) {
 }
 
 /**
+ * Show the `view` role only where it applies (sites using sourcebus). A user
+ * who already has `view` keeps the pill so editing does not drop it.
+ * @param {Element} container the `.roles-field` container
+ * @param {boolean} available
+ */
+export function setViewRoleAvailable(container, available) {
+  const checkbox = container.querySelector('input[value="view"]');
+  checkbox.closest('.role-pill').hidden = !available && !checkbox.checked;
+}
+
+/**
  * Build a role picker: one toggleable pill per role, wired to enforce the role
  * hierarchy on every change (and once on creation).
  *

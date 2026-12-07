@@ -1,7 +1,7 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { getCoveredRoles } from '../../utils/roles/roles.js';
-import { createRolesField } from '../../utils/roles/roles-field.js';
+import { createRolesField, setViewRoleAvailable } from '../../utils/roles/roles-field.js';
 
 describe('utils:roles.js', () => {
   describe('getCoveredRoles', () => {
@@ -138,5 +138,19 @@ describe('utils:roles-field.js', () => {
       ['admin'],
     );
     assert.equal(field.querySelectorAll('input:disabled').length, 0);
+  });
+
+  it('hides view unless the site uses sourcebus or the user already has it', () => {
+    const pill = (field) => checkbox(field, 'view').closest('.role-pill');
+    const field = createRolesField(['author']);
+    assert.equal(pill(field).hidden, false);
+    setViewRoleAvailable(field, false);
+    assert.equal(pill(field).hidden, true);
+    setViewRoleAvailable(field, true);
+    assert.equal(pill(field).hidden, false);
+
+    const viewer = createRolesField(['view']);
+    setViewRoleAvailable(viewer, false);
+    assert.equal(pill(viewer).hidden, false);
   });
 });
