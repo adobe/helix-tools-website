@@ -7,8 +7,6 @@ import {
   methodUsesBody,
   canSend,
   buildRequest,
-  failureHint,
-  payloadHint,
 } from './request.js';
 
 let admin;
@@ -23,7 +21,6 @@ const methodDropdown = document.querySelector('.picker-field ul');
 const methodOptions = methodDropdown.querySelectorAll('li');
 const consoleBlock = document.querySelector('.console');
 const sendButton = document.getElementById('send');
-const payloadHintEl = document.getElementById('payload-hint');
 
 let editorPromise;
 let editorDoc = '';
@@ -49,13 +46,6 @@ function updateSendState() {
 }
 
 /**
- * Updates the payload guidance for the selected method and URL.
- */
-function updatePayloadHint() {
-  payloadHintEl.textContent = payloadHint({ method: reqMethod.value, url: adminURL.value });
-}
-
-/**
  * Selects the request method and keeps the picker options in sync.
  * @param {string} method
  */
@@ -63,7 +53,6 @@ function setMethod(method) {
   reqMethod.value = method;
   methodOptions.forEach((o) => o.setAttribute('aria-selected', o.textContent === method));
   updateSendState();
-  updatePayloadHint();
 }
 
 /**
@@ -83,7 +72,7 @@ function ensureEditor() {
           updateSendState();
         },
         labelledBy: editorLabel.id,
-        describedBy: 'payload-hint editor-hint',
+        describedBy: 'editor-hint',
       }))
       .catch((err) => {
         editorPromise = null;
@@ -115,7 +104,6 @@ async function init() {
   adminURL.value = localStorage.getItem('admin-url') || admin.status({ org: 'adobe', site: 'aem-boilerplate' }).url;
 
   updateAdminURLSuggestions(admin.coordsFromURL(adminURL.value));
-  updatePayloadHint();
 
   adminURL.addEventListener('input', () => {
     updateAdminURLSuggestions(admin.coordsFromURL(adminURL.value));
@@ -123,7 +111,6 @@ async function init() {
       editorPromise.then((editor) => editor.setLanguage(currentLanguage()));
     }
     updateSendState();
-    updatePayloadHint();
   });
 
   // Kicks off the CodeMirror bundle load in parallel with the first request,
@@ -131,18 +118,36 @@ async function init() {
   // the submit handler below calls ensureEditor().
   adminForm.addEventListener('submit', ensureEditor, { once: true });
 
+  const picker = reqMethod.closest('.picker-field');
+
+  /**
+   * @param {boolean} open
+   */
+  function setMenuOpen(open) {
+    reqMethod.setAttribute('aria-expanded', open);
+    methodDropdown.hidden = !open;
+  }
+
   reqMethod.addEventListener('click', () => {
-    const expanded = reqMethod.getAttribute('aria-expanded') === 'true';
-    reqMethod.setAttribute('aria-expanded', !expanded);
-    methodDropdown.hidden = expanded;
+    setMenuOpen(reqMethod.getAttribute('aria-expanded') !== 'true');
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!picker.contains(e.target)) setMenuOpen(false);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && reqMethod.getAttribute('aria-expanded') === 'true') {
+      setMenuOpen(false);
+      reqMethod.focus();
+    }
   });
 
   methodOptions.forEach((option) => {
     option.addEventListener('click', () => {
       const changed = option.textContent !== reqMethod.value;
       setMethod(option.textContent);
-      reqMethod.setAttribute('aria-expanded', false);
-      methodDropdown.hidden = true;
+      setMenuOpen(false);
       // Switching away from a failed GET: drop its error text so it isn't
       // sent as the body of the next request.
       if (changed && errorResponseDoc !== null && editorDoc === errorResponseDoc) {
@@ -179,10 +184,7 @@ async function init() {
     localStorage.setItem('admin-url', url);
 
     const text = method === 'GET' ? await result.text() : '';
-    const message = [result.error, failureHint({ status: result.status, url })]
-      .filter(Boolean)
-      .join(' ');
-    logResponse(consoleBlock, result.status, [method, url, message]);
+    logResponse(consoleBlock, result.status, [method, url, result.error]);
     if (method !== 'GET') return;
 
     let editor;
