@@ -652,13 +652,14 @@ describe('utils/ims', () => {
     });
 
     [
+      ['on the home page', { page: 'http://localhost:3000/?q=admin' }],
       ['in a frame', { setup: () => { window.self = {}; } }],
       ['without imslib', {
         setup: () => { loadScriptStub = mock.fn(async () => { throw new Error('load failed'); }); },
       }],
-    ].forEach(([when, { setup }]) => {
+    ].forEach(([when, { page = TOOL, setup = () => {} }]) => {
       it(`goes on without a token ${when}`, async () => {
-        const restore = openPage(TOOL);
+        const restore = openPage(page);
         try {
           imslib();
           setup();

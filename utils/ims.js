@@ -167,12 +167,13 @@ function isImsTokenFresh() {
 
 /**
  * Leaves to sign in on page load if the IMS token is missing or expires within the hour.
- * Skipped in frames (IMS refuses them) and without imslib.
+ * Skipped on the home page (it only lists the tools), in frames (IMS refuses them) and
+ * without imslib.
  * @returns {Promise<void>} never resolves while the page leaves to sign in
  */
 export function requireSignIn() {
   signInChecked ??= (async () => {
-    if (window.self !== window.top) return;
+    if (window.location.pathname === '/' || window.self !== window.top) return;
     try {
       await loadIms();
     } catch {

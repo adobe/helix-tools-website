@@ -2,6 +2,7 @@ import { registerToolReady } from '../../scripts/scripts.js';
 import { initConfigField, updateConfig } from '../../utils/config/config.js';
 import getAdminClient from '../../scripts/admin-compat.js';
 import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
+import { fetchSiteResource } from '../../utils/site-token.js';
 import { offerPathOnly } from './path-field.js';
 
 let admin;
@@ -82,7 +83,7 @@ function updateTableError(table, errCode) {
       case 403:
         return {
           title: 'Forbidden',
-          msg: 'Unable to display results. Access to this content was denied. If the site is protected, you need to add <code>tools.aem.live</code> to the site\'s <code>sidekick.trustedHosts</code>. See the <a href="https://www.aem.live/developer/sidekick-development" target="_blank" rel="noopener noreferrer">sidekick development docs</a> for more information.',
+          msg: 'Unable to display results. Access to this content was denied.',
         };
       case 404:
         return {
@@ -92,7 +93,7 @@ function updateTableError(table, errCode) {
       case 499:
         return {
           title: 'Initial Fetch Failed',
-          msg: 'This is likely due to CORS. Either use a CORS allow plugin or add a header <code>Access-Control-Allow-Origin: https://tools.aem.live</code> in your site config.',
+          msg: 'Unable to display results. The site could not be reached. Please check the console for more information.',
         };
       default:
         return {
@@ -174,7 +175,7 @@ function displayResult(url, matches, org, site) {
   return tr;
 }
 
-async function* fetchQueryIndex(queryIndexPath, liveHost) {
+async function* fetchQueryIndex(queryIndexPath, liveHost, target) {
   const limit = 512;
   let offset = 0;
   let more = true;
@@ -183,7 +184,7 @@ async function* fetchQueryIndex(queryIndexPath, liveHost) {
     let res;
     try {
       // eslint-disable-next-line no-await-in-loop
-      res = await fetch(`https://${liveHost}${queryIndexPath}?offset=${offset}&limit=${limit}`);
+      res = await fetchSiteResource(`https://${liveHost}${queryIndexPath}?offset=${offset}&limit=${limit}`, target);
     } catch (err) {
       throw new Error('Failed on initial fetch of index.', err);
     }
@@ -206,10 +207,10 @@ async function* fetchQueryIndex(queryIndexPath, liveHost) {
   } while (more);
 }
 
-async function* fetchSitemap(sitemapPath, liveHost) {
+async function* fetchSitemap(sitemapPath, liveHost, target) {
   let res;
   try {
-    res = await fetch(`https://${liveHost}${sitemapPath}`);
+    res = await fetchSiteResource(`https://${liveHost}${sitemapPath}`, target);
     if (!res.ok) {
       const error = new Error(`Not found: ${sitemapPath}`);
       error.status = res.status;
@@ -230,7 +231,7 @@ async function* fetchSitemap(sitemapPath, liveHost) {
   for (let i = 0; i < sitemapLocs.length; i += 1) {
     const loc = sitemapLocs[i];
     const liveUrl = new URL(loc.textContent);
-    const resucrsiveResults = fetchSitemap(liveUrl.pathname, liveHost);
+    const resucrsiveResults = fetchSitemap(liveUrl.pathname, liveHost, target);
     // eslint-disable-next-line no-restricted-syntax, no-await-in-loop
     for await (const url of resucrsiveResults) {
       yield url;
@@ -276,10 +277,11 @@ function createRateLimiter() {
  * @param {string} query the query string
  * @param {string} queryType the query type
  * @param {() => Promise<void>} acquire rate-limiter slot to await before fetching
+ * @param {{org: string, site: string}} target the site being queried
  */
-async function queryPage(url, query, queryType, acquire) {
+async function queryPage(url, query, queryType, acquire, target) {
   await acquire();
-  const res = await fetch(url);
+  const res = await fetchSiteResource(url, target);
   const html = await res.text();
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
@@ -301,7 +303,7 @@ async function queryPage(url, query, queryType, acquire) {
 
 async function processUrl(sitemapUrl, query, queryType, org, site, acquire) {
   try {
-    const matches = await queryPage(sitemapUrl, query, queryType, acquire);
+    const matches = await queryPage(sitemapUrl, query, queryType, acquire, { org, site });
     if (matches > 0) {
       return displayResult(sitemapUrl, matches, org, site);
     }
@@ -369,7 +371,10 @@ async function init(doc) {
 
       updateConfig();
 
-      const sitemapUrls = sitemap.endsWith('.json') ? fetchQueryIndex(sitemap, live) : fetchSitemap(sitemap, live);
+      const target = { org, site };
+      const sitemapUrls = sitemap.endsWith('.json')
+        ? fetchQueryIndex(sitemap, live, target)
+        : fetchSitemap(sitemap, live, target);
 
       let searched = 0;
 
