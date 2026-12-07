@@ -11,14 +11,34 @@ const IMS_GROUP_HINT = 'IMS groups only work on sites using api.aem.live. Contac
 let rowCount = 0;
 
 /**
+ * Update messaging only; keep existing identifiers and validation behavior.
+ * @param {HTMLElement} row
+ * @param {boolean} imsGroups
+ */
+export function setUserRowImsGroups(row, imsGroups) {
+  row.dataset.imsGroups = String(imsGroups);
+  const input = row.querySelector('.user-row-email');
+  input.placeholder = imsGroups
+    ? 'name@example.com or IMS_ORG_ID/group'
+    : 'name@example.com';
+  input.setAttribute('aria-label', imsGroups
+    ? 'Email or IMS group'
+    : 'Email');
+  const hint = row.querySelector('.user-row-hint');
+  hint.hidden = !imsGroups || !isImsGroup(input.value);
+  if (hint.hidden) input.removeAttribute('aria-describedby');
+  else input.setAttribute('aria-describedby', hint.id);
+}
+
+/**
  * Build an editable user row. Rows for existing users (with an email or id)
  * are required; blank new rows are ignored by validation and collection.
  *
  * @param {{email?: string, id?: string, roles?: string[]}} [user]
- * @param {{onChange?: Function}} [options] called on input and after removal
+ * @param {{onChange?: Function, imsGroups?: boolean}} [options]
  * @returns {HTMLElement} the `.user-row` element
  */
-export function createUserRow(user = {}, { onChange } = {}) {
+export function createUserRow(user = {}, { onChange, imsGroups = true } = {}) {
   rowCount += 1;
   const row = document.createElement('div');
   row.className = 'user-row';
@@ -30,22 +50,14 @@ export function createUserRow(user = {}, { onChange } = {}) {
   input.type = 'text';
   input.className = 'user-row-email';
   input.required = Object.hasOwn(user, 'email') || !!user.id;
-  input.placeholder = 'name@example.com or IMS_ORG_ID/group';
-  input.setAttribute('aria-label', 'Email or IMS group');
   input.value = user.email || '';
 
   const hint = document.createElement('p');
   hint.className = 'user-row-hint';
   hint.id = `user-row-hint-${rowCount}`;
   hint.textContent = IMS_GROUP_HINT;
-  const updateHint = () => {
-    hint.hidden = !isImsGroup(input.value);
-    if (hint.hidden) input.removeAttribute('aria-describedby');
-    else input.setAttribute('aria-describedby', hint.id);
-  };
-  updateHint();
   input.addEventListener('input', () => {
-    updateHint();
+    setUserRowImsGroups(row, row.dataset.imsGroups === 'true');
     onChange?.();
   });
   field.append(input, hint);
@@ -66,6 +78,7 @@ export function createUserRow(user = {}, { onChange } = {}) {
   roles.setAttribute('aria-label', 'Roles');
 
   row.append(field, removeBtn, roles);
+  setUserRowImsGroups(row, imsGroups);
   return row;
 }
 
@@ -104,9 +117,10 @@ export function userRowErrors(container, { existing = [] } = {}) {
     const email = normalizeUser(input.value);
     if (!input.required && !email) return [];
     const key = email.toLowerCase();
+    const identifier = row.dataset.imsGroups === 'true' ? 'email or IMS group' : 'email';
     let message;
-    if (!email) message = 'Enter an email or IMS group for each user, or remove the empty user.';
-    else if (!input.validity.valid || !isValidUser(email)) message = 'Enter a valid email or IMS group for each user.';
+    if (!email) message = `Enter an ${identifier} for each user, or remove the empty user.`;
+    else if (!input.validity.valid || !isValidUser(email)) message = `Enter a valid ${identifier} for each user.`;
     else if (!rowRoles(row).length) message = 'Select at least one role for each user.';
     else if (seen.has(key)) message = `Duplicate user: ${email}`;
     else if (known.has(key)) message = `User already exists: ${email}`;

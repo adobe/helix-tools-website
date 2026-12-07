@@ -26,7 +26,7 @@ All of:
 | Key | Description |
 | --- | --- |
 | `trustedContributors` | GitHub logins eligible for auto-approval (case-insensitive). |
-| `maxLines` | Max additions + deletions. |
+| `maxLines` | Max additions + deletions in source files. Files under `testsDir` are not counted. |
 | `maxFiles` | Max changed files. |
 | `maxScopes` | Max `<sourceDir>/<name>/` directories one PR may touch (e.g. `tools/bulk`). |
 | `sourceDirs` | Top-level dirs whose subdirectories are eligible scopes. Changes anywhere else need human review. |

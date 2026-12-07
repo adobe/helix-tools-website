@@ -109,6 +109,65 @@
   margin-top: var(--spacing-s);
 }
 
+/* Inherited (read-only) access */
+.user-admin .inherited-access {
+  margin-top: var(--spacing-xl);
+  padding: 0 var(--horizontal-spacing);
+}
+
+.user-admin .inherited-access h2 {
+  margin: 0;
+  font-size: var(--heading-size-m);
+}
+
+.user-admin .inherited-access > .field-help-text {
+  margin: var(--spacing-xs) 0 0;
+}
+
+.user-admin .inherited-group {
+  margin-top: var(--spacing-l);
+}
+
+.user-admin .inherited-group h3 {
+  margin: 0 0 var(--spacing-xs);
+  font-size: var(--body-size-l);
+}
+
+.user-admin .inherited-note {
+  margin: 0;
+  color: var(--color-font-grey);
+  font-size: var(--body-size-s);
+}
+
+.user-admin .inherited-count {
+  margin-bottom: var(--spacing-s);
+}
+
+
+.user-admin .user-card.read-only {
+  grid-template-areas:
+    "info"
+    "badges";
+  cursor: default;
+  background: light-dark(var(--gray-50), var(--gray-800));
+  box-shadow: none;
+}
+
+.user-admin .user-card.read-only:hover {
+  border-color: light-dark(var(--gray-200), var(--gray-600));
+  box-shadow: none;
+}
+
+.user-admin .user-card.read-only .user-icon {
+  background: light-dark(var(--gray-200), var(--gray-700));
+  color: var(--color-font-grey);
+}
+
+.user-admin .user-card.read-only .card-item-name {
+  font-size: var(--body-size-m);
+  font-weight: 500;
+}
+
 /* List view specific styles */
 @media (width >= 600px) {
   .user-admin .card-grid.list-view .user-card {
@@ -128,6 +187,13 @@
 
   .user-admin .card-grid.list-view .user-card .card-item-badges {
     align-self: start;
+  }
+
+  .user-admin .card-grid.list-view .user-card.read-only {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "info"
+      "badges";
   }
 }
 
