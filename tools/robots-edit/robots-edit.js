@@ -19,13 +19,14 @@ const log = (res) => logResponse(
 
 /**
  * Detects H5 or H6 for the selected site and logs a detection failure to the console.
+ * @param {{org: string, site: string}} target
  * @returns {Promise<import('../../scripts/admin-types.js').BoundAdminClient|null>}
  */
-async function loadClient() {
+async function loadClient(target) {
   try {
-    return await getAdminClientForSite({ org: org.value, site: site.value });
+    return await getAdminClientForSite(target);
   } catch (error) {
-    logMessage(consoleBlock, 'error', ['Backend detection', `${org.value}/${site.value}`, error.message]);
+    logMessage(consoleBlock, 'error', ['Backend detection', `${target.org}/${target.site}`, error.message]);
     return null;
   }
 }
@@ -41,10 +42,12 @@ async function init() {
       return;
     }
 
-    // The textarea is free text, so Save targets the org/site currently in the form.
-    const admin = await loadClient();
+    // Save what the form holds now: it stays editable while backend detection runs.
+    const target = { org: org.value, site: site.value };
+    const text = body.value;
+    const admin = await loadClient(target);
     if (!admin) return;
-    await writeRobots(admin, log, body.value);
+    await writeRobots(admin, log, text);
   });
 
   adminForm.addEventListener('submit', async (e) => {
@@ -55,10 +58,13 @@ async function init() {
       return;
     }
 
-    const admin = await loadClient();
+    const target = { org: org.value, site: site.value };
+    const admin = await loadClient(target);
     if (!admin) return;
     const text = await readRobots(admin, log);
-    if (text !== null) body.value = text;
+    // Drop the result if the user switched org or site while it was loading.
+    if (text === null || org.value !== target.org || site.value !== target.site) return;
+    body.value = text;
   });
 }
 

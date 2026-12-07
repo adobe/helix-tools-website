@@ -44,6 +44,7 @@ describe('robots-edit:robots-edit.js', () => {
   let probes;
   let probeStatus;
   let probeUpgrade;
+  let probeGate; // a pending promise holds backend detection open
   let legacyCalls;
   const rows = () => [...document.querySelectorAll('.console tbody tr')]
     .map((tr) => [...tr.cells].slice(0, 4).map((cell) => cell.textContent));
@@ -66,6 +67,7 @@ describe('robots-edit:robots-edit.js', () => {
     probes = [];
     probeStatus = 401; // an anonymous visitor on an H6 site
     probeUpgrade = true;
+    probeGate = null;
     legacyCalls = [];
     loginCalls = [];
     const specFetch = global.fetch;
@@ -73,6 +75,7 @@ describe('robots-edit:robots-edit.js', () => {
     global.fetch = async (url, init) => {
       if (String(url).startsWith('https://admin.hlx.page/sidekick/')) {
         probes.push(String(url));
+        await probeGate;
         return new Response(null, {
           status: probeStatus,
           headers: probeUpgrade ? { 'x-api-upgrade-available': 'true' } : {},
@@ -143,6 +146,43 @@ describe('robots-edit:robots-edit.js', () => {
     const save = api.calls.find(({ operationId }) => operationId === 'updateConfigSiteSub');
     assert.equal(save.url, robotsUrl('siteb'));
     assert.deepEqual(save.body, { body: 'User-agent: *\nAllow: /' });
+  });
+
+  // The form stays editable while backend detection runs.
+  it('saves the text and site from when Save was clicked', async () => {
+    let release;
+    probeGate = new Promise((resolve) => { release = resolve; });
+    api.respond('updateConfigSiteSub', { body: {} });
+    document.getElementById('site').value = 'pendingsavea';
+    document.getElementById('body').value = 'User-agent: *\nDisallow: /a/';
+    document.getElementById('body-form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await waitFor(() => probes.length === 1);
+
+    document.getElementById('site').value = 'pendingsaveb';
+    document.getElementById('body').value = 'User-agent: *\nDisallow: /b/';
+    release();
+    await waitFor(() => rows().length === 1);
+
+    const save = api.calls.find(({ operationId }) => operationId === 'updateConfigSiteSub');
+    assert.equal(save.url, robotsUrl('pendingsavea'));
+    assert.deepEqual(save.body, { body: 'User-agent: *\nDisallow: /a/' });
+  });
+
+  it('ignores a Fetch result when the site changed while it was loading', async () => {
+    let release;
+    probeGate = new Promise((resolve) => { release = resolve; });
+    api.respond('getConfigSiteSub', { body: 'User-agent: *\nDisallow: /a/' });
+    document.getElementById('site').value = 'pendingfetcha';
+    document.getElementById('admin-form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await waitFor(() => probes.length === 1);
+
+    document.getElementById('site').value = 'pendingfetchb';
+    document.getElementById('body').value = 'User-agent: *\nDisallow: /b/';
+    release();
+    await waitFor(() => rows().length === 1);
+
+    assert.deepEqual(rows(), [['200', 'GET', robotsUrl('pendingfetcha'), '']]);
+    assert.equal(document.getElementById('body').value, 'User-agent: *\nDisallow: /b/');
   });
 
   it('persists the saved org/site to the URL and the recent projects', async () => {
