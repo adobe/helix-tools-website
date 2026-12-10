@@ -3,8 +3,21 @@
  * (`/sitemap.xml`), not a full URL. Pasting a full URL in the sitemap field
  * makes the tool request `https://{live host}https://...`, which fails with a
  * misleading CORS error; in the path filter it matches no page.
- * These helpers spot a full URL and offer to cut it down to its path.
+ * These helpers spot a full URL and offer to cut it down to its path, and
+ * add the leading slash a path typed without one (`sitemap.xml`) needs.
  */
+
+/**
+ * Returns the value as a path on the site, with a leading slash.
+ * Without it, `sitemap.xml` would be requested from `https://{live host}sitemap.xml`.
+ *
+ * @param {string} value the field value
+ * @returns {string} the path, `/` if the value is empty
+ */
+export function toSitePath(value) {
+  const trimmed = (value || '').trim();
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+}
 
 /**
  * Returns the path to suggest when a field holds a full URL.

@@ -24,11 +24,25 @@ function run(client, log, call, options) {
 /**
  * @param {AdminClient} client
  * @param {LogFn} log
+ * @param {import('../../utils/admin-request.js').AuthOptions} [options]
  * @returns {Promise<unknown>} parsed org config, or null when unavailable
  */
-export async function readOrgConfig(client, log) {
-  const res = await run(client, log, () => client.config().read(), {
-    policy: AuthMode.PREFLIGHT_AND_RETRY,
+export async function readOrgConfig(client, log, options = {
+  policy: AuthMode.PREFLIGHT_AND_RETRY,
+}) {
+  const res = await run(client, log, () => client.config().read(), options);
+  return res?.ok ? res.json() : null;
+}
+
+/**
+ * Reads the site config merged with its profile, without prompting for sign-in.
+ * @param {import('../../scripts/admin-types.js').BoundAdminClient} client
+ * @param {LogFn} log
+ * @returns {Promise<unknown>} parsed aggregated config, or null when unavailable
+ */
+export async function readSiteAggregated(client, log) {
+  const res = await run(client, log, () => client.aggregated().read(), {
+    policy: AuthMode.NONE,
   });
   return res?.ok ? res.json() : null;
 }
@@ -45,6 +59,18 @@ export async function readSiteAccess(client, log) {
   if (!res) return null;
   if (res.status === 404) return { admin: { role: {} } };
   return res.ok ? res.json() : null;
+}
+
+/**
+ * @param {AdminClient} client
+ * @param {LogFn} log
+ * @returns {Promise<unknown>} parsed content config, or null when unavailable
+ */
+export async function readSiteContent(client, log) {
+  const res = await run(client, log, () => client.config().select('content.json').read(), {
+    policy: AuthMode.PREFLIGHT_AND_RETRY,
+  });
+  return res?.ok ? res.json() : null;
 }
 
 /**

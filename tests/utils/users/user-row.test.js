@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createUserRow, collectUsers, userRowErrors } from '../../../utils/users/user-row.js';
+import {
+  createUserRow, collectUsers, userRowErrors, setUserRowImsGroups,
+} from '../../../utils/users/user-row.js';
 
 const GROUP = '0123456789ABCDEF01234567/authors';
 
@@ -14,6 +16,35 @@ const messages = (list, options) => userRowErrors(list, options).map((e) => e.me
 
 describe('utils/users/user-row.js', () => {
   describe('createUserRow', () => {
+    it('updates messaging without clearing values or rejecting existing groups', () => {
+      const list = document.createElement('div');
+      const row = createUserRow({ email: GROUP, roles: ['author'] }, { imsGroups: false });
+      list.append(row);
+      const input = row.querySelector('.user-row-email');
+      const hint = row.querySelector('.user-row-hint');
+      assert.equal(input.placeholder, 'name@example.com');
+      assert.equal(input.getAttribute('aria-label'), 'Email');
+      assert.equal(hint.hidden, true);
+      input.dispatchEvent(new window.Event('input'));
+      assert.equal(hint.hidden, true);
+      assert.deepEqual(messages(list), []);
+
+      setUserRowImsGroups(row, true);
+      assert.equal(input.placeholder, 'name@example.com or IMS_ORG_ID/group');
+      assert.equal(input.getAttribute('aria-label'), 'Email or IMS group');
+      assert.equal(hint.hidden, false);
+      assert.equal(input.getAttribute('aria-describedby'), hint.id);
+
+      setUserRowImsGroups(row, false);
+      assert.equal(input.value, GROUP);
+      assert.equal(hint.hidden, true);
+      assert.equal(input.hasAttribute('aria-describedby'), false);
+      input.value = 'bad';
+      assert.deepEqual(messages(list), ['Enter a valid email for each user.']);
+      input.value = '';
+      assert.deepEqual(messages(list), ['Enter an email for each user, or remove the empty user.']);
+    });
+
     it('toggles the IMS group hint and aria-describedby with the input value', () => {
       const row = createUserRow({ email: 'a@b.com' });
       const input = row.querySelector('.user-row-email');
