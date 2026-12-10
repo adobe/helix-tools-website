@@ -287,6 +287,36 @@ async function toolReady() {
 }
 
 /**
+ * Loads the site-wide banner from /banner.plain.html if it has content.
+ * The banner overlays the page, so it doesn't shift content when it appears.
+ */
+async function loadBanner() {
+  if (getMetadata('supressframe')) return;
+  if (new URLSearchParams(window.location.search).get('banner') === 'false') return;
+  try {
+    const resp = await fetch('/banner.plain.html');
+    if (resp.status !== 200) return;
+    const content = document.createElement('main');
+    content.innerHTML = await resp.text();
+    if (!content.textContent.trim()) return;
+    const wrapper = document.createElement('div');
+    wrapper.hidden = true;
+    const banner = buildBlock('banner', '');
+    banner.dataset.lastModified = resp.headers.get('last-modified') || '';
+    wrapper.append(banner);
+    // first in the tab order, although it is shown at the bottom
+    document.body.prepend(wrapper);
+    decorateBlock(banner);
+    // add the content after decorateBlock(), which would treat its divs as block cells
+    banner.replaceChildren(...content.childNodes);
+    await loadBlock(banner);
+    wrapper.hidden = false;
+  } catch {
+    // banner is optional
+  }
+}
+
+/**
  * Loads everything needed to get to LCP.
  * @param {Element} doc The container element
  */
@@ -352,6 +382,7 @@ function loadDelayed() {
   // eslint-disable-next-line import/no-cycle
   window.setTimeout(() => import('./delayed.js'), 3000);
   // load anything that can be postponed to the latest here
+  window.setTimeout(loadBanner, 3000);
 
   const initContentScore = async () => {
     const CONTENT_SCORE = `${window.hlx.codeBasePath}/tools/content-score/src/scripts.js`;
