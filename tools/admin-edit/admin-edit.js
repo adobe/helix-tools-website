@@ -1,9 +1,9 @@
 import { registerToolReady } from '../../scripts/scripts.js';
 import { logResponse } from '../../blocks/console/console.js';
-import getAdminClient from '../../scripts/admin-compat.js';
+import { coordsFromURL } from '../../scripts/admin-compat.js';
+import h6Admin from '../../scripts/aem-admin.js';
 import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
-
-let admin;
+import adminForURL from './utils.js';
 
 const adminForm = document.getElementById('admin-form');
 const adminURL = document.getElementById('admin-url');
@@ -16,6 +16,7 @@ const methodDropdown = document.querySelector('.picker-field ul');
 const methodOptions = methodDropdown.querySelectorAll('li');
 const consoleBlock = document.querySelector('.console');
 const saveButton = document.getElementById('save');
+const apiUpgradeHint = document.querySelector('.api-upgrade-hint');
 
 let editorPromise;
 
@@ -80,19 +81,40 @@ function updateAdminURLSuggestions({ org, site }) {
     adminURLList.innerHTML = '';
     return;
   }
-  adminURLList.innerHTML = admin.suggestions({ org, site })
+  adminURLList.innerHTML = adminForURL(adminURL.value).suggestions({ org, site })
     .map(({ url, label }) => `<option value="${url}" label="${label}"></option>`)
     .join('');
 }
 
-async function init() {
-  admin = await getAdminClient();
-  adminURL.value = localStorage.getItem('admin-url') || admin.status({ org: 'adobe', site: 'aem-boilerplate' }).url;
+/**
+ * Shows a non-blocking hint under the URL field when an H5 response signals
+ * that the site is available on the AEM API.
+ * @param {{upgradeAvailable?: boolean}} resp
+ */
+function showAPIUpgradeHint(resp) {
+  if (!resp?.upgradeAvailable) {
+    apiUpgradeHint.hidden = true;
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = 'https://www.aem.live/docs/api.html';
+  link.target = '_blank';
+  link.textContent = 'aem.live/docs/api';
+  apiUpgradeHint.replaceChildren(
+    'This site is available on the AEM API (api.aem.live), please consider using that endpoint instead. (',
+    link,
+    ')',
+  );
+  apiUpgradeHint.hidden = false;
+}
 
-  updateAdminURLSuggestions(admin.coordsFromURL(adminURL.value));
+async function init() {
+  adminURL.value = localStorage.getItem('admin-url') || h6Admin.status({ org: 'adobe', site: 'aem-boilerplate' }).url;
+
+  updateAdminURLSuggestions(coordsFromURL(adminURL.value));
 
   adminURL.addEventListener('input', () => {
-    updateAdminURLSuggestions(admin.coordsFromURL(adminURL.value));
+    updateAdminURLSuggestions(coordsFromURL(adminURL.value));
     if (editorPromise) {
       editorPromise.then((editor) => {
         editor.setLanguage(currentLanguage());
@@ -118,12 +140,13 @@ async function init() {
     try { editor = await ensureEditor(); } catch { return; }
     const bodyValue = editor.getValue() || undefined;
     const contentType = bodyValue && adminURL.value.endsWith('.yaml') ? 'text/yaml' : undefined;
-    const resp = await admin.raw(
+    const resp = await adminForURL(adminURL.value).raw(
       reqMethod.value,
       adminURL.value,
       bodyValue,
       bodyValue ? { contentType } : undefined,
     );
+    showAPIUpgradeHint(resp);
     logResponse(consoleBlock, resp.status, [reqMethod.value, adminURL.value, resp.error]);
   });
 
@@ -148,13 +171,14 @@ async function init() {
    */
   adminForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const { org, site } = admin.coordsFromURL(adminURL.value);
+    const { org, site } = coordsFromURL(adminURL.value);
     const result = await executeAdminRequest(
-      () => admin.raw('GET', adminURL.value),
+      () => adminForURL(adminURL.value).raw('GET', adminURL.value),
       { org, site, policy: AuthMode.RETRY_ON_401 },
     );
     if (!result) return; // login cancelled
 
+    showAPIUpgradeHint(result);
     localStorage.setItem('admin-url', adminURL.value);
 
     const text = await result.text();
@@ -166,6 +190,7 @@ async function init() {
   });
 
   adminForm.addEventListener('reset', () => {
+    apiUpgradeHint.hidden = true;
     if (editorPromise) {
       editorPromise.then((editor) => editor.setValue(''));
     }
