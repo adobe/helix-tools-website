@@ -1,6 +1,6 @@
 /* eslint-env node */
 import {
-  describe, it, beforeEach, afterEach,
+  describe, it, beforeEach, afterEach, mock,
 } from 'node:test';
 import assert from 'node:assert/strict';
 import mockIms from '../helpers/mock-ims.js';
@@ -53,7 +53,7 @@ describe('fetchSiteResource()', () => {
     .map(({ headers }) => headers.get('authorization'));
 
   beforeEach(() => {
-    ims.reset();  
+    ims.reset();
     requests = [];
     exchangeResponse = tokenFor('site-token');
     global.fetch = async (url, init = {}) => {
@@ -140,16 +140,26 @@ describe('fetchSiteResource()', () => {
     assert.deepEqual(authorizations(), [null, null, null, null]);
   });
 
-  it('exchanges again after a server error', async () => {
-    const target = { org: 'acme', site: 'retry' };
-    const page = 'https://main--retry--acme.aem.page/';
-    exchangeResponse = () => new Response('', { status: 503 });
-    await fetchSiteResource(page, target);
-    exchangeResponse = tokenFor('site-token');
-    await fetchSiteResource(page, target);
+  [
+    ['a server error', 'retry-5xx', () => new Response('', { status: 503 })],
+    ['a network error', 'retry-offline', () => { throw new TypeError('Failed to fetch'); }],
+  ].forEach(([failure, site, fail]) => {
+    it(`exchanges again after ${failure}`, async () => {
+      const warn = mock.method(console, 'warn', () => {});
+      try {
+        const target = { org: 'acme', site };
+        const page = `https://main--${site}--acme.aem.page/`;
+        exchangeResponse = fail;
+        await fetchSiteResource(page, target);
+        exchangeResponse = tokenFor('site-token');
+        await fetchSiteResource(page, target);
 
-    assert.equal(exchanges().length, 2);
-    assert.deepEqual(authorizations(), [null, 'token site-token']);
+        assert.equal(exchanges().length, 2);
+        assert.deepEqual(authorizations(), [null, 'token site-token']);
+      } finally {
+        warn.mock.restore();
+      }
+    });
   });
 
   it('does not exchange without an Adobe sign-in', async () => {

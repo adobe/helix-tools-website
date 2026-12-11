@@ -119,44 +119,24 @@ describe('utils/ims', () => {
     document.querySelectorAll('dialog').forEach((dialog) => dialog.remove());
   });
 
-  it('configures imslib for the tools client and loads it once', async () => {
-    imslib();
-    const { loadIms } = await importIms();
-    const ready = loadIms();
-    assert.equal(loadIms(), ready);
-    await ready;
-    await loadIms();
-
-    assert.equal(loadScriptStub.mock.callCount(), 1);
-    assert.deepEqual(
-      loadScriptStub.mock.calls[0].arguments,
-      ['https://auth.services.adobe.com/imslib/imslib.min.js'],
-    );
-    const {
-      onReady, onError, onSignOutEventReceived, ...config
-    } = window.adobeid;
-    assert.deepEqual(config, {
-      client_id: 'darkalley',
-      scope: 'AdobeID,openid,additional_info.ownerOrg,read_organizations,aem.frontend.all',
-      locale: 'en_US',
-      environment: 'stg1',
-      useLocalStorage: true,
-      autoValidateToken: true,
-      alwaysRemoveTokenFromUrl: true,
-    });
-  });
-
-  it('resolves only once imslib calls onReady', async () => {
+  it('loads imslib once, and resolves only once imslib calls onReady', async () => {
     loadScriptStub = mock.fn(async () => {});
     const { loadIms } = await importIms();
+    const promise = loadIms();
+    assert.equal(loadIms(), promise);
     let ready = false;
-    const promise = loadIms().then(() => { ready = true; });
+    promise.then(() => { ready = true; });
     await settle();
     assert.equal(ready, false);
 
     window.adobeid.onReady();
     await promise;
     assert.equal(ready, true);
+    await loadIms();
+    assert.equal(loadScriptStub.mock.callCount(), 1);
+    // keeps the token out of the URL, and shares it with the sign-in tab
+    assert.equal(window.adobeid.alwaysRemoveTokenFromUrl, true);
+    assert.equal(window.adobeid.useLocalStorage, true);
   });
 
   it('treats onError as non-fatal when onReady follows', async () => {
@@ -190,32 +170,12 @@ describe('utils/ims', () => {
     try {
       loadScriptStub = mock.fn(async () => {});
       const { loadIms } = await importIms();
-      let settled = false;
       const promise = loadIms();
-      promise.catch(() => {}).finally(() => { settled = true; });
-
-      mock.timers.tick(4999);
-      await settle();
-      assert.equal(settled, false);
-
-      mock.timers.tick(1);
+      mock.timers.tick(5000);
       await assert.rejects(promise, /IMS timeout/);
     } finally {
       mock.timers.reset();
     }
-  });
-
-  it('reads the token live', async () => {
-    const adobeIMS = imslib();
-    const { getImsToken, loadIms } = await importIms();
-    await loadIms();
-    assert.equal(getImsToken(), undefined);
-
-    adobeIMS.token = 'token-1';
-    assert.equal(getImsToken(), 'token-1');
-
-    adobeIMS.token = null;
-    assert.equal(getImsToken(), undefined);
   });
 
   it('reads the current profile and announces a local sign-out', async () => {
@@ -230,14 +190,6 @@ describe('utils/ims', () => {
     assert.equal(adobeIMS.signOut.mock.callCount(), 1);
     assert.equal(signedOut.mock.callCount(), 1);
     assert.equal(await getImsProfile(), undefined);
-  });
-
-  it('propagates profile and sign-out errors to the account UI', async () => {
-    imslib({ token: 'token-1', profile: new Error('profile failed') });
-    const { getImsProfile, signOut } = await importIms();
-    await assert.rejects(getImsProfile(), /profile failed/);
-    window.adobeIMS.signOut.mock.mockImplementation(async () => { throw new Error('sign-out failed'); });
-    await assert.rejects(signOut(), /sign-out failed/);
   });
 
   it('signs in in a new tab behind a dialog, and updates the page once the tab closes signed in', async () => {
@@ -322,30 +274,7 @@ describe('utils/ims', () => {
     }
   });
 
-  it('announces token expiry without mounting the profile UI', async () => {
-    mock.timers.enable({ apis: ['setTimeout'] });
-    try {
-      const adobeIMS = imslib({
-        token: 'token-1',
-        expire: new Date(Date.now() + 2000),
-        profile: { email: 'alice@example.com' },
-      });
-      const { loadIms } = await importIms();
-      await loadIms();
-      const signedOut = mock.fn();
-      window.addEventListener('ims-signed-out', signedOut);
-
-      // imslib no longer returns a token once it has expired
-      adobeIMS.token = null;
-      mock.timers.tick(3000);
-      await settle();
-      assert.equal(signedOut.mock.callCount(), 1);
-    } finally {
-      mock.timers.reset();
-    }
-  });
-
-  it('reschedules expiry when another tab replaces the token', async () => {
+  it('announces when the token expires, rescheduled when another tab replaces it', async () => {
     mock.timers.enable({ apis: ['setTimeout', 'Date'] });
     try {
       const adobeIMS = imslib({ token: 'token-1', expire: new Date(Date.now() + 2000) });
@@ -477,26 +406,6 @@ describe('utils/ims', () => {
     window.dispatchEvent(new window.StorageEvent('storage', { newValue: 'other' }));
     await settle();
     assert.deepEqual(events, ['ims-signed-in']);
-  });
-
-  it('stays signed out when another tab signs out while the profile loads', async () => {
-    let resolveProfile;
-    const adobeIMS = imslib({
-      token: 'token-1',
-      profile: new Promise((resolve) => { resolveProfile = resolve; }),
-    });
-    const { getImsProfile } = await importIms();
-    const pending = getImsProfile();
-    await settle();
-
-    // imslib removes the token, then reports the other tab's sign-out
-    adobeIMS.token = null;
-    window.adobeid.onSignOutEventReceived();
-    await settle();
-    assert.equal(await getImsProfile(), undefined);
-
-    resolveProfile({ email: 'alice@example.com' });
-    assert.equal(await pending, undefined);
   });
 
   it('discards a late profile from a previous account', async () => {

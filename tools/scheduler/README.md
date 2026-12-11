@@ -59,7 +59,7 @@ be enabled for scheduling for the popover to schedule successfully.
 ## Authentication
 
 - **Management UI** (`index.html`): signs in with Adobe and sends that sign-in with its
-  Admin API calls. A 401 opens the sign-in.
+  Admin API calls. A 401 on a call sent while signed out opens the sign-in.
 - **Popover** (`schedule.html`): runs inside the Sidekick, where the Adobe sign-in can't
   run, so its Admin API calls rely on the Sidekick adding its own token.
 - **Scheduler worker**: requests that read or change a schedule carry no token. The tool

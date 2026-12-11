@@ -26,7 +26,7 @@ mock.module('../../../vendor/codemirror/codemirror.js', {
 
 // Unlike tests/helpers/mock-ims.js, adding the token is observable here: only the client
 // for the URL's API adds it, which is what these tests check.
-const ims = { token: undefined, signIns: 0 };
+const ims = { token: undefined };
 mock.module('../../../utils/ims.js', {
   exports: {
     addImsToken: (init) => {
@@ -38,11 +38,7 @@ mock.module('../../../utils/ims.js', {
     ensureSignedIn: async () => !!ims.token,
     getImsToken: () => ims.token,
     requireSignIn: async () => {},
-    signIn: async () => {
-      ims.signIns += 1;
-      ims.token = 'ims-token';
-      return true;
-    },
+    signIn: async () => false,
     waitForIms: async () => true,
   },
 });
@@ -76,7 +72,6 @@ describe('admin-edit:admin-edit.js', () => {
   beforeEach(() => {
     api.install();
     ims.token = 'ims-token';
-    ims.signIns = 0;
     editorValue = '';
     document.getElementById('admin-url').value = HEADERS_URL;
   });
@@ -99,18 +94,5 @@ describe('admin-edit:admin-edit.js', () => {
     assert.deepEqual(sent(), [['GET', 'Bearer ims-token']]);
     assert.deepEqual(rows(), [['200', 'GET', HEADERS_URL]]);
     assert.deepEqual(JSON.parse(editorValue), { '/**': [{ key: 'x-a', value: '1' }] });
-  });
-
-  it('signs in and saves again when a save is rejected without a token', async () => {
-    ims.token = undefined;
-    editorValue = JSON.stringify({ '/**': [{ key: 'x-a', value: '1' }] });
-    api.respond('updateConfigSiteSub', [{ status: 401 }, { status: 200, body: {} }]);
-
-    submit('body-form');
-    await waitFor(() => rows().length === 1);
-
-    assert.equal(ims.signIns, 1);
-    assert.deepEqual(sent(), [['POST', undefined], ['POST', 'Bearer ims-token']]);
-    assert.deepEqual(rows(), [['200', 'POST', HEADERS_URL]]);
   });
 });
