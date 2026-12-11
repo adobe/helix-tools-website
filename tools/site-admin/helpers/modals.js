@@ -1,6 +1,6 @@
 import { createModal } from '../../../blocks/modal/modal.js';
 import { AUTH_STATUS_MAP } from './constants.js';
-import getAdminClient from '../../../scripts/admin-compat.js';
+import { getAdminClientForSite } from '../../../scripts/admin-compat.js';
 import { executeAdminRequest } from '../../../utils/admin-request.js';
 import escapeHtml from '../../../utils/html.js';
 import {
@@ -9,9 +9,9 @@ import {
   validateSecretName,
 } from './utils.js';
 
-const fetchSiteSecrets = async (admin, org, site) => {
+const fetchSiteSecrets = async (client, org, site) => {
   const resp = await executeAdminRequest(
-    () => admin.config({ org, site }).select('secrets.json').read(),
+    () => client.config().select('secrets.json').read(),
     { org, site },
   );
   if (resp?.ok) return Object.values(await resp.json());
@@ -19,8 +19,8 @@ const fetchSiteSecrets = async (admin, org, site) => {
   return null;
 };
 
-const createSiteSecret = async (admin, org, site, name, value) => {
-  const handle = admin.config({ org, site })
+const createSiteSecret = async (client, org, site, name, value) => {
+  const handle = client.config()
     .select(name ? `secrets/${encodeURIComponent(name)}.json` : 'secrets.json');
   const body = value ? JSON.stringify({ value }) : null;
   const resp = await executeAdminRequest(() => handle.update(body), { org, site });
@@ -115,7 +115,7 @@ export const saveSiteAndRefresh = async (
   contentSourceType = '',
   overlayUrl = undefined,
 ) => {
-  const admin = await getAdminClient();
+  const client = await getAdminClientForSite({ org: orgValue, site: siteName });
   const siteConfig = buildSiteConfig(
     existingConfig,
     codeSrc,
@@ -125,7 +125,7 @@ export const saveSiteAndRefresh = async (
     overlayUrl,
   );
   const saveResult = await executeAdminRequest(
-    () => admin.config({ org: orgValue, site: siteName }).update(JSON.stringify(siteConfig)),
+    () => client.config().update(JSON.stringify(siteConfig)),
     { org: orgValue, site: siteName },
   );
   logResult(logFn, saveResult);
@@ -143,7 +143,7 @@ export const saveSiteAndRefresh = async (
       },
     };
     const codeResult = await executeAdminRequest(
-      () => admin.config({ org: orgValue, site: siteName }).select('code.json').update(JSON.stringify(codeConfig)),
+      () => client.config().select('code.json').update(JSON.stringify(codeConfig)),
       { org: orgValue, site: siteName },
     );
     logResult(logFn, codeResult);
@@ -163,9 +163,9 @@ export const deleteSiteAndRefresh = async (
   dialogCloseCallback,
   logFn = null,
 ) => {
-  const admin = await getAdminClient();
+  const client = await getAdminClientForSite({ org: orgValue, site: siteName });
   const result = await executeAdminRequest(
-    () => admin.config({ org: orgValue, site: siteName }).remove(),
+    () => client.config().remove(),
     { org: orgValue, site: siteName },
   );
   logResult(logFn, result);
@@ -247,7 +247,7 @@ export const openEditSourceModal = async (
   contentSourceType = '',
   overlayUrl = '',
 ) => {
-  const admin = await getAdminClient();
+  const client = await getAdminClientForSite({ org: orgValue, site: siteName });
   const isByogit = !!byogitDefaults;
   const byogitOwner = escapeHtml(byogitDefaults?.owner || '');
   const byogitRepo = escapeHtml(byogitDefaults?.repo || '');
@@ -367,7 +367,7 @@ export const openEditSourceModal = async (
     }
 
     const detailsResult = await executeAdminRequest(
-      () => admin.config({ org: orgValue, site: siteName }).read(),
+      () => client.config().read(),
       { org: orgValue, site: siteName },
     );
     if (!detailsResult?.ok) {
@@ -403,7 +403,7 @@ export const openEditSourceModal = async (
 };
 
 export const openAuthModal = async (siteName, orgValue) => {
-  const admin = await getAdminClient();
+  const client = await getAdminClientForSite({ org: orgValue, site: siteName });
   const { dialog, container, showModal } = await setupModal('auth-modal', `
     <div class="site-modal-header">
       <h2>Authentication</h2>
@@ -417,7 +417,7 @@ export const openAuthModal = async (siteName, orgValue) => {
   `);
 
   const accessResult = await executeAdminRequest(
-    () => admin.config({ org: orgValue, site: siteName }).read(),
+    () => client.config().read(),
     { org: orgValue, site: siteName },
   );
   let access = accessResult?.ok ? ((await accessResult.json()).access || {}) : {};
@@ -542,7 +542,7 @@ export const openAuthModal = async (siteName, orgValue) => {
   authTokenResult.querySelector('.close-auth-btn').addEventListener('click', () => onTokenDone());
 
   const coords = { org: orgValue, site: siteName };
-  const siteHandle = admin.config(coords);
+  const siteHandle = client.config();
   const updateAccess = async (fn) => {
     const readResult = await executeAdminRequest(() => siteHandle.read(), coords);
     if (!readResult?.ok) return false;
@@ -577,7 +577,7 @@ export const openAuthModal = async (siteName, orgValue) => {
   };
 
   const deleteSecret = (id) => executeAdminRequest(
-    () => admin.config(coords).select(`secrets/${encodeURIComponent(id)}.json`).remove(),
+    () => client.config().select(`secrets/${encodeURIComponent(id)}.json`).remove(),
     coords,
   );
 
@@ -608,7 +608,7 @@ export const openAuthModal = async (siteName, orgValue) => {
   };
 
   if (currentScope !== 'none') {
-    fetchSiteSecrets(admin, orgValue, siteName).then((result) => {
+    fetchSiteSecrets(client, orgValue, siteName).then((result) => {
       secrets = result;
       renderTokens();
     });
@@ -650,7 +650,7 @@ export const openAuthModal = async (siteName, orgValue) => {
       return;
     }
     btn.textContent = 'Adding...';
-    const secret = await createSiteSecret(admin, orgValue, siteName, name);
+    const secret = await createSiteSecret(client, orgValue, siteName, name);
     const added = secret?.id && await updateAccess((a) => addAccessSecretId(a, secret.id));
     btn.textContent = 'Add Token';
     if (!added) {
@@ -708,7 +708,7 @@ export const openAuthModal = async (siteName, orgValue) => {
 
     let newSecret = null;
     if (scope !== 'none' && !getAccessSecretIds(access).length) {
-      newSecret = await createSiteSecret(admin, orgValue, siteName);
+      newSecret = await createSiteSecret(client, orgValue, siteName);
     }
 
     const success = await updateAccess((a) => {
@@ -893,10 +893,10 @@ export const openSecretModal = (siteName, orgValue) => openManageItemsModal(site
   itemNamePlural: 'Secrets',
   iconName: 'lock',
   fetchFn: async (org, site) => {
-    const admin = await getAdminClient();
+    const client = await getAdminClientForSite({ org, site });
     const [secrets, configResp] = await Promise.all([
-      fetchSiteSecrets(admin, org, site),
-      executeAdminRequest(() => admin.config({ org, site }).read(), { org, site }),
+      fetchSiteSecrets(client, org, site),
+      executeAdminRequest(() => client.config().read(), { org, site }),
     ]);
     if (!secrets) return null;
     const access = configResp?.ok ? ((await configResp.json()).access || {}) : {};
@@ -904,13 +904,13 @@ export const openSecretModal = (siteName, orgValue) => openManageItemsModal(site
     return secrets.map((s) => ({ ...s, siteAccess: accessIds.includes(s.id) }));
   },
   createFn: async (org, site, body) => {
-    const admin = await getAdminClient();
-    return createSiteSecret(admin, org, site, body?.name, body?.value);
+    const client = await getAdminClientForSite({ org, site });
+    return createSiteSecret(client, org, site, body?.name, body?.value);
   },
   deleteFn: async (org, site, secretId) => {
-    const admin = await getAdminClient();
+    const client = await getAdminClientForSite({ org, site });
     const coords = { org, site };
-    const siteHandle = admin.config(coords);
+    const siteHandle = client.config();
     const readResp = await executeAdminRequest(() => siteHandle.read(), coords);
     if (!readResp?.ok) return false;
     const siteConfig = await readResp.json();
@@ -993,9 +993,9 @@ export const openApiKeyModal = (siteName, orgValue) => openManageItemsModal(site
   itemNamePlural: 'API Keys',
   iconName: 'key',
   fetchFn: async (org, site) => {
-    const admin = await getAdminClient();
+    const client = await getAdminClientForSite({ org, site });
     const resp = await executeAdminRequest(
-      () => admin.config({ org, site }).select('apiKeys.json').read(),
+      () => client.config().select('apiKeys.json').read(),
       { org, site },
     );
     if (resp?.ok) {
@@ -1006,16 +1006,16 @@ export const openApiKeyModal = (siteName, orgValue) => openManageItemsModal(site
     return null;
   },
   createFn: async (org, site, body) => {
-    const admin = await getAdminClient();
+    const client = await getAdminClientForSite({ org, site });
     const resp = await executeAdminRequest(
-      () => admin.config({ org, site }).select('apiKeys.json').update(body ? JSON.stringify(body) : null),
+      () => client.config().select('apiKeys.json').update(body ? JSON.stringify(body) : null),
       { org, site },
     );
     return resp?.ok ? resp.json() : null;
   },
   deleteFn: async (org, site, keyId) => {
-    const admin = await getAdminClient();
-    const handle = admin.config({ org, site })
+    const client = await getAdminClientForSite({ org, site });
+    const handle = client.config()
       .select(`apiKeys/${encodeURIComponent(keyId)}.json`);
     const resp = await executeAdminRequest(() => handle.remove(), { org, site });
     return resp?.ok ?? false;
@@ -1232,13 +1232,13 @@ export const openAddSiteModal = async (
 
   secretStep.querySelector('.skip-secret-btn').addEventListener('click', () => dialog.close());
   secretStep.querySelector('.save-secret-btn').addEventListener('click', async () => {
-    const admin = await getAdminClient();
+    const client = await getAdminClientForSite({ org: orgValue, site: createdSiteName });
     const secretValue = secretStep.querySelector('#byogit-secret-value').value.trim();
     if (!secretValue) return;
     const btn = secretStep.querySelector('.save-secret-btn');
     btn.disabled = true;
     btn.textContent = 'Saving...';
-    const secretHandle = admin.config({ org: orgValue, site: createdSiteName })
+    const secretHandle = client.config()
       .select('secrets/cm-byog.json');
     const secretResult = await executeAdminRequest(
       () => secretHandle.update(JSON.stringify({ value: secretValue })),
