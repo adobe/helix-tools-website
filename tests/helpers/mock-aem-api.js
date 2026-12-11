@@ -64,6 +64,24 @@ function newUserValidator() {
   return validators.get('new-user');
 }
 
+// SPEC GAP: the spec fixes the `code` source type to the constant "github". H6 accepts other
+// source types such as "byogit".
+function codeValidator(node) {
+  if (!validators.has('code')) {
+    const code = deref(node);
+    const source = deref(code.properties.source);
+    validators.set('code', ajv.compile({
+      ...code,
+      properties: {
+        ...code.properties,
+        source: { ...source, properties: { ...source.properties, type: { type: 'string' } } },
+      },
+      components: { schemas: SCHEMAS },
+    }));
+  }
+  return validators.get('code');
+}
+
 // The suffix (`.json`, `.txt`) is stripped as the H5 client does; the spec does not say
 // whether H6 accepts it.
 function configSegments(path) {
@@ -91,7 +109,10 @@ function checkConfigPath(template, path, method, body) {
   }
   if (!WRITE_METHODS.includes(method) || body === undefined) return null;
   const isNewUser = parent === 'org' && label === 'users' && !Array.isArray(body);
-  const validate = isNewUser ? newUserValidator() : validatorFor(parent, segments, node);
+  const isCode = parent === 'site' && label === 'code';
+  let validate = validatorFor(parent, segments, node);
+  if (isNewUser) validate = newUserValidator();
+  if (isCode) validate = codeValidator(node);
   if (validate(body)) return null;
   return { status: 400, reason: `body does not match ${label}: ${ajv.errorsText(validate.errors)}` };
 }
@@ -152,7 +173,8 @@ function readBody(init) {
  *   org/site/profile config schema, nested segments must resolve through it, and write bodies are
  *   validated against that property's schema. Failures are recorded in `violations` (404/400).
  *   SPEC GAP rules (behavior the spec does not describe): a single user POSTed to org `users` is
- *   validated without `id` (assigned server-side), and `users/{id}` addresses one org user.
+ *   validated without `id` (assigned server-side), `users/{id}` addresses one org user, and the
+ *   site `code` source type may be any string, not only "github".
  * - Other request and response bodies are NOT schema-validated.
  *
  * @example
