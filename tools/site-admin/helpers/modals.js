@@ -2,6 +2,7 @@ import { createModal } from '../../../blocks/modal/modal.js';
 import { AUTH_STATUS_MAP } from './constants.js';
 import { getAdminClientForSite } from '../../../scripts/admin-compat.js';
 import { executeAdminRequest } from '../../../utils/admin-request.js';
+import { createSite } from './create-site.js';
 import escapeHtml from '../../../utils/html.js';
 import {
   icon, showToast, formatDate, isExpired, buildSiteConfig,
@@ -115,7 +116,6 @@ export const saveSiteAndRefresh = async (
   contentSourceType = '',
   overlayUrl = undefined,
 ) => {
-  const client = await getAdminClientForSite({ org: orgValue, site: siteName });
   const siteConfig = buildSiteConfig(
     existingConfig,
     codeSrc,
@@ -124,30 +124,45 @@ export const saveSiteAndRefresh = async (
     contentSourceType,
     overlayUrl,
   );
-  const saveResult = await executeAdminRequest(
-    () => client.config().update(JSON.stringify(siteConfig)),
-    { org: orgValue, site: siteName },
-  );
-  logResult(logFn, saveResult);
-  let success = saveResult?.ok ?? false;
+  let success;
 
-  if (success && byogit) {
-    const codeConfig = {
-      source: {
-        type: 'byogit',
-        url: 'https://cm-repo.adobe.io/api',
-        raw_url: 'https://cm-repo.adobe.io/api/raw',
-        owner: byogit.owner,
-        repo: byogit.repo,
-        secretId: 'cm-byog',
-      },
-    };
-    const codeResult = await executeAdminRequest(
-      () => client.config().select('code.json').update(JSON.stringify(codeConfig)),
+  if (action === 'add') {
+    const created = await createSite({
+      org: orgValue,
+      site: siteName,
+      siteConfig,
+      byogit,
+      builtIn: contentSourceType === 'sourcebus',
+    });
+    created.results.forEach((result) => logResult(logFn, result));
+    success = created.success;
+  } else {
+    const client = await getAdminClientForSite({ org: orgValue, site: siteName });
+    const saveResult = await executeAdminRequest(
+      () => client.config().update(JSON.stringify(siteConfig)),
       { org: orgValue, site: siteName },
     );
-    logResult(logFn, codeResult);
-    success = codeResult?.ok ?? false;
+    logResult(logFn, saveResult);
+    success = saveResult?.ok ?? false;
+
+    if (success && byogit) {
+      const codeConfig = {
+        source: {
+          type: 'byogit',
+          url: 'https://cm-repo.adobe.io/api',
+          raw_url: 'https://cm-repo.adobe.io/api/raw',
+          owner: byogit.owner,
+          repo: byogit.repo,
+          secretId: 'cm-byog',
+        },
+      };
+      const codeResult = await executeAdminRequest(
+        () => client.config().select('code.json').update(JSON.stringify(codeConfig)),
+        { org: orgValue, site: siteName },
+      );
+      logResult(logFn, codeResult);
+      success = codeResult?.ok ?? false;
+    }
   }
 
   if (success && dialogCloseCallback) {

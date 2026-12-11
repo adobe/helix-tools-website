@@ -116,11 +116,7 @@ const applyDetailsToCard = (card, details) => {
 
 const readSiteConfig = async (orgValue, siteName) => {
   const client = await getAdminClientForSite({ org: orgValue, site: siteName });
-  return executeAdminRequest(
-    () => client.config().read(),
-    client,
-    { policy: AuthMode.PREFLIGHT_AND_RETRY },
-  );
+  return executeAdminRequest(() => client.config().read(), client);
 };
 
 const populateCardDetails = async (card, orgValue) => {
@@ -207,7 +203,10 @@ const displaySites = (sites, { limitedAccess = false } = {}) => {
   detailsObserver = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
       if (entry.isIntersecting) {
-        populateCardDetails(entry.target, org.value);
+        const { site: cardSite } = entry.target.dataset;
+        populateCardDetails(entry.target, org.value).catch((err) => {
+          logFn(0, ['GET', `config for ${cardSite}`, err.message]);
+        });
         detailsObserver.unobserve(entry.target);
       }
     });
@@ -264,7 +263,7 @@ const displaySitesForOrg = async (orgValue) => {
   if (status === 200 && sites) {
     displaySites(sites);
   } else if (status === 403 && selectedSite) {
-    const siteResult = await readSiteConfig(orgValue, selectedSite);
+    const siteResult = await readSiteConfig(orgValue, selectedSite).catch(() => ({ status: 404 }));
     if (siteResult?.ok) {
       const details = await siteResult.json();
       displaySites([{ name: selectedSite, details }], { limitedAccess: true });
@@ -324,7 +323,7 @@ window.addEventListener('sites-refresh', (e) => {
 const initSiteAdmin = async () => {
   const neededIcons = [
     'code', 'document', 'edit', 'copy', 'external', 'trash', 'key',
-    'check', 'more-vertical', 'shield', 'lock', 'activity',
+    'check', 'more-vertical', 'shield', 'lock',
     'user', 'search', 'grid', 'list', 'star',
   ];
   await Promise.all(neededIcons.map(loadIcon));
