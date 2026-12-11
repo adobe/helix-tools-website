@@ -89,7 +89,7 @@ function bindRawRequest(source, coords) {
  * @overload
  * @param {import('./admin-types.js').UnboundAdminClient} admin
  * @param {import('./admin-types.js').OrgBoundCoordinates} coords
- * @param {readonly ['config']} resources
+ * @param {readonly ['config', 'sites']} resources
  * @returns {import('./admin-types.js').OrgBoundAdminClient}
  */
 /**
@@ -113,6 +113,7 @@ function bindAdminClient(admin, coords, resources) {
           throw new TypeError(`Bound admin ${source[name].name}() does not accept arguments`);
         }
         if (name === 'config') return source.config(coords);
+        if (name === 'sites') return source.sites(coords);
         if (!('site' in coords)) {
           throw new TypeError(`Bound admin ${name}() requires site coordinates`);
         }
@@ -226,6 +227,6 @@ export async function getAdminClientForOrg(coords) {
   return getCachedClient(['org', scope.org], async () => {
     const admin = await loadAdminModule(true);
     if (!admin) throw new Error(`Failed to load admin client for ${scope.org}`);
-    return bindAdminClient(admin, scope, ['config']);
+    return bindAdminClient(admin, scope, ['config', 'sites']);
   });
 }

@@ -200,6 +200,8 @@ function createAdmin(defaults = {}) {
   // H6 serves jobs under the plural `jobs` segment: /{org}/sites/{site}/jobs
   function job(coords) { return bindOperation(opBase('jobs', coords), ['get', 'remove']); }
   function psi(coords) { return bindOperation(opBase('psi', coords), ['get']); }
+  // Org-level list of sites: /{org}/sites
+  function sites({ org }) { return bindOperation(`${ADMIN_BASE}/${org}/sites`, ['get']); }
   function snapshot(coords) { return bindOperation(opBase('snapshot', coords), ['get', 'update', 'remove']); }
 
   /**
@@ -322,6 +324,7 @@ function createAdmin(defaults = {}) {
     sitemap,
     job,
     psi,
+    sites,
     snapshot,
     sidekick,
     medialog,

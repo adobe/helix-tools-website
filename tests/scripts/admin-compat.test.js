@@ -530,8 +530,17 @@ describe('getAdminClientForOrg()', () => {
     const client = await getAdminClientForOrg({ org: 'only-config' });
     assert.deepEqual(
       Object.keys(client).sort(),
-      ['config', 'coords', 'pinVersion', 'withRequestInit'],
+      ['config', 'coords', 'pinVersion', 'sites', 'withRequestInit'],
     );
+  });
+
+  it('lists the org sites at /{org}/sites', async () => {
+    const calls = stubFetch();
+    const client = await getAdminClientForOrg({ org: 'list-org' });
+    assert.equal(client.sites().url, 'https://api.aem.live/list-org/sites');
+    await client.sites().get();
+    assert.equal(calls[0].url, 'https://api.aem.live/list-org/sites');
+    assert.equal(calls[0].init.method, 'GET');
   });
 
   it('rejects arguments to config() instead of silently ignoring a retarget', async () => {
