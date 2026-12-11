@@ -1,6 +1,21 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBody, getErrorMessage, validateBranchName } from '../../../tools/cdn-setup/utils.js';
+import {
+  parseBody, getErrorMessage, parseCdnFieldValue, validateBranchName,
+} from '../../../tools/cdn-setup/utils.js';
+
+describe('parseCdnFieldValue', () => {
+  it('converts explicit true and false strings to booleans', () => {
+    assert.equal(parseCdnFieldValue('true'), true);
+    assert.equal(parseCdnFieldValue('false'), false);
+  });
+
+  it('preserves other values rather than coercing them to false', () => {
+    ['', 'TRUE', 'FALSE', ' true ', 'invalid', true, false, null, undefined].forEach((value) => {
+      assert.equal(parseCdnFieldValue(value), value);
+    });
+  });
+});
 
 describe('parseBody', () => {
   it('returns null for null', () => assert.equal(parseBody(null), null));

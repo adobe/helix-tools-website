@@ -6,20 +6,20 @@ import assert from 'node:assert/strict';
 import createMockAemApi from '../../helpers/mock-aem-api.js';
 
 mock.module('../../../scripts/scripts.js', {
-  exports: { registerToolReady: (...promises) => Promise.all(promises) },
+  namedExports: { registerToolReady: (...promises) => Promise.all(promises) },
 });
 mock.module('../../../utils/config/config.js', {
-  exports: { initConfigField: async () => {}, updateConfig: () => {} },
+  namedExports: { initConfigField: async () => {}, updateConfig: () => {} },
 });
 mock.module('../../../blocks/console/console.js', {
-  exports: {
+  namedExports: {
     logResponse: (...args) => { global.cdnSetupLogs.push(args.slice(1)); },
     logMessage: (...args) => { global.cdnSetupLogs.push(args.slice(1)); },
   },
 });
 global.cdnSetupLogs = [];
 mock.module('../../../blocks/profile/profile.js', {
-  exports: { ensureLogin: async () => true },
+  namedExports: { ensureLogin: async () => true },
 });
 
 const waitFor = async (predicate, timeoutMs = 5000) => {
@@ -52,6 +52,7 @@ describe('cdn-setup:cdn-setup.js', () => {
         <ul class="cdn-type-list">
           <li data-cdn="fastly"><input id="cdn-fastly" name="cdn-type" value="fastly" type="radio" /></li>
           <li data-cdn="managed"><input id="cdn-managed" name="cdn-type" value="managed" type="radio" /></li>
+          <li data-cdn="cloudfront"><input id="cdn-cloudfront" name="cdn-type" value="cloudfront" type="radio" /></li>
         </ul>
         <input id="host" name="host" />
         <div id="cdn-fields"></div>
@@ -103,6 +104,78 @@ describe('cdn-setup:cdn-setup.js', () => {
   };
 
   describe('on the legacy (H5) backend', () => {
+    it('converts true and false strings in fields unrelated to tag invalidation', async () => {
+      routes.set('GET https://admin.hlx.page/config/myorg/aggregated/mysite.json', json(200, {}));
+      routes.set('GET https://admin.hlx.page/config/myorg/sites/mysite.json', json(200, {
+        cdn: {
+          prod: {
+            type: 'fastly', host: 'www.example.com', serviceId: true, authToken: false,
+          },
+        },
+      }));
+      routes.set('POST https://admin.hlx.page/config/myorg/sites/mysite/cdn/prod.json', json(200, {}));
+      await fetchConfig();
+
+      assert.equal(document.getElementById('serviceId').value, 'true');
+      assert.equal(document.getElementById('authToken').value, 'false');
+      document.getElementById('branch').value = 'false';
+      document.getElementById('route').value = 'true';
+      calls.length = 0;
+
+      document.getElementById('cdn-form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+      await waitFor(() => calls.length > 0);
+
+      assert.deepEqual(JSON.parse(calls[0].body), {
+        type: 'fastly', route: true, branch: false, serviceId: true, authToken: false, host: 'www.example.com',
+      });
+    });
+
+    [true, false].forEach((tagInvalidationEnabled) => {
+      it(`loads and saves tagInvalidationEnabled as boolean ${tagInvalidationEnabled}`, async () => {
+        routes.set('GET https://admin.hlx.page/config/myorg/aggregated/mysite.json', json(200, {
+          cdn: { prod: { tagInvalidationEnabled: !tagInvalidationEnabled } },
+        }));
+        routes.set('GET https://admin.hlx.page/config/myorg/sites/mysite.json', json(200, {
+          cdn: { prod: { type: 'cloudfront', host: 'www.example.com', tagInvalidationEnabled } },
+        }));
+        routes.set('POST https://admin.hlx.page/config/myorg/sites/mysite/cdn/prod.json', json(200, {}));
+        await fetchConfig();
+
+        const input = document.getElementById('tagInvalidationEnabled');
+        assert.equal(input.value, String(tagInvalidationEnabled));
+        assert.equal(input.disabled, false);
+        calls.length = 0;
+
+        document.getElementById('cdn-form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+        await waitFor(() => calls.length > 0);
+
+        assert.deepEqual(JSON.parse(calls[0].body), {
+          type: 'cloudfront', tagInvalidationEnabled, host: 'www.example.com',
+        });
+      });
+    });
+
+    it('loads inherited false without submitting it as a site override', async () => {
+      routes.set('GET https://admin.hlx.page/config/myorg/aggregated/mysite.json', json(200, {
+        cdn: { prod: { type: 'cloudfront', tagInvalidationEnabled: false } },
+      }));
+      routes.set('GET https://admin.hlx.page/config/myorg/sites/mysite.json', json(200, {
+        cdn: { prod: { host: 'www.example.com' } },
+      }));
+      routes.set('POST https://admin.hlx.page/config/myorg/sites/mysite/cdn/prod.json', json(200, {}));
+      await fetchConfig();
+
+      const input = document.getElementById('tagInvalidationEnabled');
+      assert.equal(input.value, 'false');
+      assert.equal(input.disabled, true);
+      calls.length = 0;
+
+      document.getElementById('cdn-form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+      await waitFor(() => calls.length > 0);
+
+      assert.deepEqual(JSON.parse(calls[0].body), { host: 'www.example.com' });
+    });
+
     it('reads the aggregated and site config and fills the form', async () => {
       routes.set('GET https://admin.hlx.page/config/myorg/aggregated/mysite.json', json(200, {
         cdn: { prod: { type: 'fastly', serviceId: 'inherited-service' } },

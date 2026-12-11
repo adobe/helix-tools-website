@@ -4,7 +4,7 @@ import { initConfigField, updateConfig } from '../../utils/config/config.js';
 import { logMessage, logResponse } from '../../blocks/console/console.js';
 import { getAdminClientForSite } from '../../scripts/admin-compat.js';
 import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
-import { getErrorMessage, validateBranchName } from './utils.js';
+import { getErrorMessage, parseCdnFieldValue, validateBranchName } from './utils.js';
 
 const adminForm = document.getElementById('admin-form');
 const cdnForm = document.getElementById('cdn-form');
@@ -230,17 +230,17 @@ function getFormData() {
     }
 
     CDN_FIELDS[type].forEach((field) => {
-      const value = formData.get(field.name);
-      if (field.name === 'route' && value) {
+      const value = parseCdnFieldValue(formData.get(field.name));
+      if (field.name === 'route' && typeof value === 'string' && value) {
         data[field.name] = value.split(',').map((r) => r.trim());
-      } else if (value) {
+      } else if (value || value === false) {
         data[field.name] = value;
       }
     });
   }
 
   if (host.value) {
-    data.host = host.value;
+    data.host = parseCdnFieldValue(host.value);
   }
 
   return data;
@@ -248,14 +248,14 @@ function getFormData() {
 
 function getValidationFormData() {
   const type = getSelectedCdnType();
-  const data = { type, host: host.value };
+  const data = { type, host: parseCdnFieldValue(host.value) };
 
   if (type && CDN_FIELDS[type]) {
     CDN_FIELDS[type].forEach((field) => {
       if (field.name !== 'route') {
         const input = document.getElementById(field.name);
         if (input && input.value) {
-          data[field.name] = input.value;
+          data[field.name] = parseCdnFieldValue(input.value);
         }
       }
     });
@@ -498,8 +498,8 @@ async function init() {
               if (field.name === 'route' && Array.isArray(originalConfig[field.name])) {
                 input.value = originalConfig[field.name].join(', ');
               } else {
-                input.value = originalConfig[field.name] || aggConfig[field.name] || '';
-                if (aggConfig[field.name] && !originalConfig[field.name]) {
+                input.value = originalConfig[field.name] ?? aggConfig[field.name] ?? '';
+                if (aggConfig[field.name] != null && originalConfig[field.name] == null) {
                   input.disabled = true;
                 }
               }
