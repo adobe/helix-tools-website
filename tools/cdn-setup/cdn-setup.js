@@ -102,7 +102,7 @@ const CDN_FIELDS = {
       name: 'secretAccessKey', type: 'password', required: true, label: 'Secret Access Key',
     },
     {
-      name: 'tagInvalidationEnabled', type: 'text', required: false, label: 'Tag Invalidation Enabled (true|false)',
+      name: 'tagInvalidationEnabled', type: 'text', required: true, label: 'Tag Invalidation Enabled',
     },
   ],
 };
