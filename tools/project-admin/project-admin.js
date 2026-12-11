@@ -1,6 +1,6 @@
 import { registerToolReady } from '../../scripts/scripts.js';
 import { toClassName } from '../../scripts/aem.js';
-import { messageSidekick, NO_SIDEKICK } from '../../utils/sidekick.js';
+import { messageSidekick, NO_SIDEKICK } from './sidekick.js';
 
 /* eslint-disable no-alert */
 const projectsElem = document.querySelector('div#projects');
