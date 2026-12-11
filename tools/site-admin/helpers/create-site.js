@@ -20,18 +20,20 @@ export const createSite = async ({
   results.push(siteResult);
   if (!siteResult?.ok || !byogit) return { success: !!siteResult?.ok, results };
 
+  const sourceUrls = {
+    url: 'https://cm-repo.adobe.io/api',
+    raw_url: 'https://cm-repo.adobe.io/api/raw',
+    secretId: 'cm-byog',
+  };
   const codeConfig = {
+    owner: byogit.owner,
+    repo: byogit.repo,
     source: {
-      type: 'byogit',
-      url: 'https://cm-repo.adobe.io/api',
-      raw_url: 'https://cm-repo.adobe.io/api/raw',
-      owner: byogit.owner,
-      repo: byogit.repo,
-      secretId: 'cm-byog',
+      type: 'byogit', ...sourceUrls, owner: byogit.owner, repo: byogit.repo,
     },
   };
   const codeResult = await executeAdminRequest(
-    () => config.select('code.json').create(JSON.stringify(codeConfig)),
+    () => config.select('code.json').update(JSON.stringify(codeConfig)),
     coords,
   );
   results.push(codeResult);
