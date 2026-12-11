@@ -66,10 +66,12 @@ function stubDialogs({ HTMLDialogElement }) {
   };
 }
 
-// a window at this URL replaces the global one until restored
-function openPage(url) {
+// a window at this URL replaces the global one until restored; like the admin tools, the page
+// asks to sign in on load unless imsLogin is false
+function openPage(url, { imsLogin = true } = {}) {
   const shared = { window: global.window, document: global.document, Event: global.Event };
-  const dom = new JSDOM('<!DOCTYPE html><html><head></head><body></body></html>', { url });
+  const head = imsLogin ? '<meta name="ims-login" content="true">' : '';
+  const dom = new JSDOM(`<!DOCTYPE html><html><head>${head}</head><body></body></html>`, { url });
   global.window = dom.window;
   global.document = dom.window.document;
   global.Event = dom.window.Event;
@@ -652,14 +654,16 @@ describe('utils/ims', () => {
     });
 
     [
-      ['on the home page', { page: 'http://localhost:3000/?q=admin' }],
+      ['on a page without the ims-login tag', {
+        page: 'http://localhost:3000/tools/project-admin/index.html', imsLogin: false,
+      }],
       ['in a frame', { setup: () => { window.self = {}; } }],
       ['without imslib', {
         setup: () => { loadScriptStub = mock.fn(async () => { throw new Error('load failed'); }); },
       }],
-    ].forEach(([when, { page = TOOL, setup = () => {} }]) => {
+    ].forEach(([when, { page = TOOL, imsLogin, setup = () => {} }]) => {
       it(`goes on without a token ${when}`, async () => {
-        const restore = openPage(page);
+        const restore = openPage(page, { imsLogin });
         try {
           imslib();
           setup();
