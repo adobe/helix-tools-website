@@ -17,7 +17,7 @@ tools.aem.live: administrative and development tools for AEM Edge Delivery Servi
 
 ## Layout
 - `blocks/`: CMS blocks. Some are whole tools (`power-score`, `svg-doctor`): the block holds the code and logic, and a CMS page under `/tools/` holds the block. Inspect the page (`curl localhost:3000/tools/{name}`) to see which blocks it uses. Choose this pattern when the tool fits in a block on an authored page.
-- `tools/{name}/`: standalone tools with `index.html`, `{name}.js`, `{name}.css`, served at `/tools/{name}/index.html`. They still load `scripts/aem.js` and `scripts/scripts.js` and reuse blocks (`profile`, `modal`).
+- `tools/{name}/`: standalone tools with `index.html`, `{name}.js`, `{name}.css`, served at `/tools/{name}/index.html`. They still load `scripts/aem.js` and `scripts/scripts.js` and reuse blocks (`profile`, `modal`). Tools that call admin add `<meta name="ims-login" content="true">` so the page signs in with Adobe on load.
 - `ops/{name}/`: internal ops tools. HTML file name is flexible.
 - `scripts/`, `styles/`, `utils/`, `widgets/`, `vendor/`, `tests/`.
 

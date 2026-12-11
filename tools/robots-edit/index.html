@@ -8,6 +8,7 @@
   >
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="ims-login" content="true">
   <meta name="lab" content="true">
   <title>robots.txt Editor | AEM Tools</title>
   <script nonce="aem" src="/scripts/aem.js" type="module"></script>
@@ -41,6 +42,7 @@
         <p class="button-wrapper">
           <button type="submit" id="fetch" class="button">Fetch</button>
         </p>
+        <p class="form-validation-error" id="fetch-error" role="alert" hidden></p>
       </form>
     </div>
 
@@ -57,6 +59,7 @@
             <button type="submit" id="save" class="button">Save</button>
           </p>
         </div>
+        <p class="form-validation-error" id="save-error" role="alert" hidden></p>
       </form>
     </div>
 

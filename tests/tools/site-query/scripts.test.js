@@ -5,11 +5,10 @@ import {
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import createMockAemApi from '../../helpers/mock-aem-api.js';
+import mockIms from '../../helpers/mock-ims.js';
 
 let ready;
 let sequence = 0;
-let signedIn;
-let loginCalls;
 let opened;
 let requests;
 let responses;
@@ -19,6 +18,7 @@ let detections;
 let probes;
 const api = createMockAemApi();
 const BASE = 'https://admin.hlx.page';
+const PROXY = 'https://da-etc.adobeaem.workers.dev';
 const STATUS = `${BASE}/status/acme/docs/main`;
 const HOST_STATUS = `${STATUS}/index.html`;
 const LIVE = 'https://published.example.com';
@@ -32,17 +32,7 @@ mock.module('../../../scripts/scripts.js', {
 mock.module('../../../utils/config/config.js', {
   exports: { initConfigField: async () => {}, updateConfig: () => {} },
 });
-mock.module('../../../blocks/profile/profile.js', {
-  exports: {
-    ensureLogin: async (org, site) => {
-      loginCalls.push([org, site]);
-      if (!signedIn) {
-        setTimeout(() => window.dispatchEvent(new window.Event('profile-cancelled')), 0);
-      }
-      return signedIn;
-    },
-  },
-});
+const ims = mockIms();
 
 function respond(url, body, status = 200, headers = {}) {
   const queue = responses.get(url) || [];
@@ -96,8 +86,7 @@ describe('site-query request compatibility', () => {
     global.DOMParser = window.DOMParser;
     window.localStorage.clear();
     window.history.replaceState(null, '', '/');
-    signedIn = true;
-    loginCalls = [];
+    ims.reset();
     opened = [];
     requests = [];
     responses = new Map();
@@ -111,7 +100,10 @@ describe('site-query request compatibility', () => {
     api.uninstall();
     mocks.push(mock.method(window, 'open', (url) => { opened.push(url); }));
     mocks.push(mock.method(console, 'error', () => {}));
-    mocks.push(mock.method(global, 'fetch', async (url, init = {}) => {
+    mocks.push(mock.method(global, 'fetch', async (input, init = {}) => {
+      // site resources come through the CORS proxy: answer for the URL it proxies
+      const requested = new URL(input);
+      const url = requested.origin === PROXY ? requested.searchParams.get('url') : String(input);
       const parsed = new URL(url);
       const probe = parsed.pathname.startsWith('/sidekick/')
         && init.cache === 'no-store';
@@ -156,7 +148,7 @@ describe('site-query request compatibility', () => {
     assert.equal(rows().length, 1);
     assert.equal(rows()[0].lastElementChild.textContent.trim(), '2');
     assert.deepEqual(urls().sort(), [HOST_STATUS, INDEX, EMPTY_INDEX, `${LIVE}/guide`].sort());
-    assert.deepEqual(loginCalls, [['acme', 'docs']]);
+    assert.equal(ims.signIns, 1);
   });
 
   it('recurses through sitemaps and uses the selected site host for page URLs', async () => {
@@ -203,7 +195,7 @@ describe('site-query request compatibility', () => {
 
   it('does not fetch content after preflight login is cancelled', async () => {
     await load();
-    signedIn = false;
+    ims.completeSignIn = false;
     await submit();
     assert.deepEqual(urls(), []);
   });
@@ -235,13 +227,15 @@ describe('site-query request compatibility', () => {
     await submit();
     document.getElementById('org').value = 'changed';
     window.localStorage.setItem('use-h6-api', 'true');
+    // the session expired since the search
+    ims.token = undefined;
     const link = document.querySelector('a.edit-link');
     link.click();
     await waitFor(() => opened.length === 1);
     link.click();
     assert.deepEqual(opened, ['https://editor.example.com/guide', 'https://editor.example.com/guide']);
     assert.deepEqual(urls().filter((url) => url.includes('editUrl=')), [status, status]);
-    assert.deepEqual(loginCalls, [['acme', 'docs'], ['acme', 'docs']]);
+    assert.equal(ims.signIns, 2);
   });
 
   it('retains the Sidekick edit-pattern fallback and its substitutions', async () => {
@@ -289,9 +283,11 @@ describe('site-query request compatibility', () => {
     searchPage();
     respond(`${STATUS}/guide?editUrl=auto`, {}, 401);
     await submit();
-    signedIn = false;
+    // the session expired since the search, and the user doesn't sign in again
+    ims.token = undefined;
+    ims.completeSignIn = false;
     document.querySelector('a.edit-link').click();
-    await waitFor(() => loginCalls.length === 2);
+    await waitFor(() => ims.signIns === 2);
     await new Promise((resolve) => { setTimeout(resolve, 10); });
     assert.deepEqual(opened, []);
   });
@@ -317,7 +313,7 @@ describe('site-query request compatibility', () => {
     await waitFor(() => opened.length === 1);
     assert.deepEqual(opened, ['https://editor.example.com/h6']);
     assert.equal(api.calls[1].url, 'https://api.aem.live/acme/sites/h6-search/status/guide?editUrl=auto');
-    assert.deepEqual(loginCalls, [['acme', 'h6-search']]);
+    assert.equal(ims.signIns, 1);
   });
 
   it('resolves H6 fallback config with auth retry and pins all requests to the submitted version', async () => {
@@ -341,6 +337,8 @@ describe('site-query request compatibility', () => {
     window.history.replaceState(null, '', '/?hlx-admin-version=release-2');
     document.getElementById('site').value = 'changed';
     window.localStorage.clear();
+    // the session expired since the search
+    ims.token = undefined;
     document.querySelector('a.edit-link').click();
     await waitFor(() => opened.length === 1);
     assert.deepEqual(opened, ['https://editor.example.com/acme/docs/guide']);
@@ -350,7 +348,7 @@ describe('site-query request compatibility', () => {
       ['https://api.aem.live/acme/sites/docs/config.json?aggregated=true&aem-api-version=release-1', 'GET'],
       ['https://api.aem.live/acme/sites/docs/config.json?aggregated=true&aem-api-version=release-1', 'GET'],
     ]);
-    assert.deepEqual(loginCalls, [['acme', 'docs'], ['acme', 'docs']]);
+    assert.equal(ims.signIns, 2);
   });
 
   it('retains the H5 version parameter for host, edit status and fallback requests', async () => {
