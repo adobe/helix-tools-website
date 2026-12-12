@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getContentSourceType,
-  getScoreClass,
   isExpired,
   getDAEditorURL,
   compareSites,
@@ -74,23 +73,6 @@ describe('site-admin:utils.js', () => {
 
     it('returns unknown for unrecognized source type', () => {
       assert.deepEqual(getContentSourceType('https://example.com', 'unknown-type'), { type: 'unknown', label: '?' });
-    });
-  });
-
-  describe('getScoreClass', () => {
-    it('returns good for scores >= 90', () => {
-      assert.equal(getScoreClass(90), 'good');
-      assert.equal(getScoreClass(100), 'good');
-    });
-
-    it('returns average for scores between 50 and 89', () => {
-      assert.equal(getScoreClass(50), 'average');
-      assert.equal(getScoreClass(89), 'average');
-    });
-
-    it('returns poor for scores below 50', () => {
-      assert.equal(getScoreClass(49), 'poor');
-      assert.equal(getScoreClass(0), 'poor');
     });
   });
 

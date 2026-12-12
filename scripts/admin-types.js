@@ -97,6 +97,7 @@
  * @property {(coords: SiteCoordinates) => AdminUpdateResource} sitemap
  * @property {(coords: SiteCoordinates) => AdminGetRemoveResource} job
  * @property {(coords: SiteCoordinates) => AdminGetResource} psi
+ * @property {(coords: OrgCoordinates) => AdminGetResource} sites
  * @property {(coords: SiteCoordinates) => AdminCrudResource} snapshot
  * @property {(coords: SiteCoordinates) => AdminSidekickResource} sidekick
  * @property {(coords: SiteCoordinates) => AdminGetResource} medialog
@@ -145,6 +146,7 @@
  * @typedef {object} OrgBoundAdminClientProperties
  * @property {OrgBoundCoordinates} coords
  * @property {() => AdminConfigResource} config
+ * @property {() => AdminGetResource} sites
  * @property {(extra: AdminRequestDefaults) => OrgBoundAdminClient} withRequestInit
  * @property {(version?: string) => OrgBoundAdminClient} pinVersion
  *

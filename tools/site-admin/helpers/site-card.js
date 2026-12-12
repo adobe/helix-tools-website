@@ -6,7 +6,6 @@ import {
   getFavorites,
   getContentSourceType,
 } from './utils.js';
-import { renderPsiScores, runPsiForCard } from './psi.js';
 import {
   openEditSourceModal,
   openAuthModal,
@@ -50,7 +49,6 @@ export default function createSiteCard(site, orgValue, options = {}) {
         <div class="menu-dropdown">
           <button type="button" class="menu-item" data-action="clone">${icon('copy')}<span>Clone Site Config</span></button>
           <div class="menu-divider"></div>
-          <button type="button" class="menu-item" data-action="lighthouse">${icon('activity')}<span>Run Lighthouse</span></button>
           <button type="button" class="menu-item" data-action="sitemap">${icon('document')}<span>Manage Sitemaps</span></button>
           <button type="button" class="menu-item" data-action="index">${icon('search')}<span>Manage Indexes</span></button>
           <button type="button" class="menu-item" data-action="robots">${icon('document')}<span>Manage robots.txt</span></button>
@@ -87,9 +85,6 @@ export default function createSiteCard(site, orgValue, options = {}) {
           <button type="button" class="quick-action-btn" data-action="edit">${icon('edit')} Edit Sources</button>
           <button type="button" class="quick-action-btn" data-action="logs">${icon('search')} View Logs</button>
         </div>
-      </div>
-      <div class="site-card-right">
-        <div class="psi-scores"></div>
       </div>
     </div>
   `;
@@ -183,11 +178,6 @@ export default function createSiteCard(site, orgValue, options = {}) {
       const url = `/tools/headers-edit/index.html?org=${encodeURIComponent(orgValue)}&site=${encodeURIComponent(site.name)}`;
       window.open(url, '_blank');
     },
-    lighthouse: () => {
-      if (!card.dataset.hasAuth) {
-        runPsiForCard(card, site.name, orgValue);
-      }
-    },
     users: () => {
       const url = `/tools/user-admin/index.html?org=${encodeURIComponent(orgValue)}&site=${encodeURIComponent(site.name)}`;
       window.open(url, '_blank');
@@ -224,8 +214,6 @@ export default function createSiteCard(site, orgValue, options = {}) {
       }
     });
   }
-
-  renderPsiScores(card, site.name, orgValue);
 
   return card;
 }
