@@ -1,10 +1,11 @@
 import { registerToolReady } from '../../scripts/scripts.js';
-import getAdminClient from '../../scripts/admin-compat.js';
+import { getAdminClientForSite } from '../../scripts/admin-compat.js';
 import { executeAdminRequest } from '../../utils/admin-request.js';
 import { initConfigField } from '../../utils/config/config.js';
 import escapeHtml from '../../utils/html.js';
 import filterPendingPages from './diff-utils.js';
 import { fetchHosts } from './utils.js';
+import { collectResources } from './browse.js';
 
 // Lazy-load Dark Alley converter module
 const CONVERTERS_URL = 'https://main--da-nx--adobe.aem.live/nx/utils/converters.js';
@@ -101,6 +102,23 @@ async function fetchJobDetails(org, site, jobId) {
 
   const { data } = await detailsRes.json();
   return data?.resources || [];
+}
+
+/**
+ * Lists the resources of a folder on a Helix 6 site, which has no bulk status job.
+ * @param {string} org
+ * @param {string} site
+ * @param {string} folder - Folder ending with `/`.
+ * @returns {Promise<Array>} Array of resources
+ */
+async function fetchFolderResources(org, site, folder) {
+  const { resources, liveForbidden } = await collectResources(admin, {
+    org, site, folder, source: false,
+  });
+  if (liveForbidden) {
+    throw new Error('Publish status unknown: insufficient permissions to list published content.');
+  }
+  return resources;
 }
 
 /**
@@ -833,14 +851,13 @@ async function loadSinglePageDiff(path) {
  * Main initialization function.
  */
 async function init() {
-  admin = await getAdminClient();
-  jobAdmin = admin.withRequestInit({ mode: 'cors' });
   // Get params from URL
   const params = new URLSearchParams(window.location.search);
   currentOrg = params.get('org');
   currentSite = params.get('site');
   currentJob = params.get('job');
   currentPath = params.get('path');
+  const folder = params.get('folder');
   isEmbedMode = params.get('embed') === 'true';
   isSinglePageMode = !!currentPath && !currentJob;
 
@@ -859,11 +876,14 @@ async function init() {
     return;
   }
 
-  // Must have either path (single page mode) or job (multi-page mode)
-  if (!currentPath && !currentJob) {
-    showError('Missing path or job parameter. Provide either path=<pagePath> or job=<jobId>');
+  // Must have either path (single page mode), or job or folder (multi-page mode)
+  if (!currentPath && !currentJob && !folder) {
+    showError('Missing path, job or folder parameter. Provide path=<pagePath>, job=<jobId> or folder=<folder>');
     return;
   }
+
+  admin = await getAdminClientForSite({ org: currentOrg, site: currentSite });
+  jobAdmin = admin.withRequestInit({ mode: 'cors' });
 
   // Update info section
   DIFF_SITE.textContent = `${currentOrg}/${currentSite}`;
@@ -873,7 +893,7 @@ async function init() {
   updateDisplayState('loading');
 
   try {
-    const hosts = await fetchHosts(currentOrg, currentSite);
+    const hosts = await fetchHosts(currentOrg, currentSite, admin);
     if (!hosts) {
       showError('Please sign in to view page diffs.');
       return;
@@ -889,8 +909,10 @@ async function init() {
       return;
     }
 
-    // Multi-page mode: fetch job details and show page list
-    const resources = await fetchJobDetails(currentOrg, currentSite, currentJob);
+    // Multi-page mode: fetch job details (Helix 6: list the folder) and show page list
+    const resources = currentJob
+      ? await fetchJobDetails(currentOrg, currentSite, currentJob)
+      : await fetchFolderResources(currentOrg, currentSite, folder);
     if (!resources) {
       showError('Please sign in to view job details.');
       return;

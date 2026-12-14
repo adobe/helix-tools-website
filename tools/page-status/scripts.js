@@ -11,6 +11,7 @@ import {
   fetchContentSourceType,
   hasSourceListing,
   needsSourceLookup,
+  buildDiffUrl,
 } from './utils.js';
 import { collectResources } from './browse.js';
 import { lookupSource, lookupAll } from './source-lookup.js';
@@ -171,7 +172,8 @@ function getFormData(form) {
 /**
  * Enables the action buttons (Download CSV and Diff Mode).
  * Should only be called when results are successfully displayed.
- * @param {boolean} [diff=true] - Whether Diff Mode is available.
+ * @param {boolean} [diff=true] - Whether Diff Mode is available: not when
+ * the publish status is unknown, so pending changes can't be told apart.
  */
 function enableActionButtons(diff = true) {
   DOWNLOADCSV.disabled = false;
@@ -549,6 +551,8 @@ async function checkAllSources() {
 // data fetching
 let jobAdmin;
 let statusAdmin;
+// Folder of the last Helix 6 browse run, for Content Diff (H6 has no job id).
+let browseFolder;
 
 /**
  * Resolves the admin client, backend and status options for a site.
@@ -656,6 +660,7 @@ async function runAndDisplayJob(org, site, jobName, live, preview, opts) {
  */
 async function runAndDisplayBrowse(admin, org, site, path, hosts, sourceType) {
   const folder = validatePath(path).slice(0, -1);
+  browseFolder = folder;
   const startTime = new Date().toISOString();
   const { resources, liveForbidden } = await collectResources(admin, {
     org, site, folder, source: sourceType === 'sourcebus',
@@ -687,7 +692,7 @@ async function runAndDisplayBrowse(admin, org, site, path, hosts, sourceType) {
   const displayOpts = lookup ? { ...opts, sourceKnown: false } : opts;
   displayResources(resources, hosts.live, hosts.preview, displayOpts);
   updateTableDisplay('results');
-  enableActionButtons(false);
+  enableActionButtons(!liveForbidden);
   if (lookup) {
     CHECKSOURCES.hidden = false;
     updateCheckSourcesButton();
@@ -867,18 +872,13 @@ async function init() {
     const { org, site } = data;
     if (!org || !site) return;
 
-    // Get the job ID from the current URL params
+    // Get the job ID from the current URL params (none on Helix 6)
     const currentParams = new URLSearchParams(window.location.search);
     const job = currentParams.get('job');
 
-    // Navigate to diff page with org/site/job params
-    const diffUrl = new URL('./diff.html', window.location.href);
-    diffUrl.searchParams.set('org', org);
-    diffUrl.searchParams.set('site', site);
-    if (job) {
-      diffUrl.searchParams.set('job', job);
-    }
-    window.location.href = diffUrl.href;
+    window.location.href = buildDiffUrl(window.location.href, {
+      org, site, job, folder: browseFolder,
+    }).href;
   });
 
   // enable table results filtering
