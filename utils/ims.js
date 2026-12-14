@@ -14,8 +14,8 @@ const SIGN_IN_POLL_INTERVAL = 500;
 // 'silent' while IMS checks for an Adobe session, then 'form'
 const SIGN_IN_STAGE = 'ims-sign-in-stage';
 const SIGN_IN_RETURN = 'ims-sign-in-return';
-// set by pages that call admin
-const SIGN_IN_ON_LOAD = 'meta[name="ims-login"][content="true"]';
+// set by pages that work without signing in
+const NO_SIGN_IN_ON_LOAD = 'meta[name="ims-login"][content="false"]';
 
 let ims;
 let signInChecked;
@@ -169,13 +169,13 @@ function isImsTokenFresh() {
 
 /**
  * Leaves to sign in on page load if the IMS token is missing or expires within the hour.
- * Only on pages with `<meta name="ims-login" content="true">`; skipped in frames (IMS
- * refuses them) and without imslib.
+ * Skipped on pages with `<meta name="ims-login" content="false">`, in frames (IMS refuses
+ * them) and without imslib.
  * @returns {Promise<void>} never resolves while the page leaves to sign in
  */
 export function requireSignIn() {
   signInChecked ??= (async () => {
-    if (!document.querySelector(SIGN_IN_ON_LOAD) || window.self !== window.top) return;
+    if (document.querySelector(NO_SIGN_IN_ON_LOAD) || window.self !== window.top) return;
     try {
       await loadIms();
     } catch {

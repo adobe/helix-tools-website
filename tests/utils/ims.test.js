@@ -66,11 +66,11 @@ function stubDialogs({ HTMLDialogElement }) {
   };
 }
 
-// a window at this URL replaces the global one until restored; like the admin tools, the page
-// asks to sign in on load unless imsLogin is false
+// a window at this URL replaces the global one until restored; the page asks to sign in on
+// load unless imsLogin is false
 function openPage(url, { imsLogin = true } = {}) {
   const shared = { window: global.window, document: global.document, Event: global.Event };
-  const head = imsLogin ? '<meta name="ims-login" content="true">' : '';
+  const head = imsLogin ? '' : '<meta name="ims-login" content="false">';
   const dom = new JSDOM(`<!DOCTYPE html><html><head>${head}</head><body></body></html>`, { url });
   global.window = dom.window;
   global.document = dom.window.document;
@@ -563,7 +563,7 @@ describe('utils/ims', () => {
     });
 
     [
-      ['on a page without the ims-login tag', {
+      ['on a page with the ims-login tag set to false', {
         page: 'http://localhost:3000/tools/project-admin/index.html', imsLogin: false,
       }],
       ['in a frame', { setup: () => { window.self = {}; } }],
