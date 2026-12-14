@@ -6,6 +6,7 @@ import {
   hasSourceListing,
   needsSourceLookup,
   fetchContentSourceType,
+  buildDiffUrl,
 } from '../../../tools/page-status/utils.js';
 
 describe('validatePath', () => {
@@ -23,6 +24,23 @@ describe('validatePath', () => {
 
   it('extracts path from a URL with protocol', () => {
     assert.equal(validatePath('https://example.com/foo/bar'), '/foo/bar/*');
+  });
+});
+
+describe('buildDiffUrl', () => {
+  const BASE = 'https://tools.aem.live/tools/page-status/index.html';
+
+  it('points Helix 5 results at their status job', () => {
+    const url = buildDiffUrl(BASE, {
+      org: 'adobe', site: 'site', job: 'job-1', folder: '/blog/',
+    });
+    assert.equal(url.pathname, '/tools/page-status/diff.html');
+    assert.deepEqual([...url.searchParams], [['org', 'adobe'], ['site', 'site'], ['job', 'job-1']]);
+  });
+
+  it('points Helix 6 results, which have no job, at the listed folder', () => {
+    const url = buildDiffUrl(BASE, { org: 'adobe', site: 'site', folder: '/blog/' });
+    assert.deepEqual([...url.searchParams], [['org', 'adobe'], ['site', 'site'], ['folder', '/blog/']]);
   });
 });
 
