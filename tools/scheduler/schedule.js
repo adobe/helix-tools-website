@@ -1,4 +1,4 @@
-import getAdminClient from '../../scripts/admin-compat.js';
+import { getAdminClientForSite } from '../../scripts/admin-compat.js';
 import * as api from './utils.js';
 
 // The Sidekick popover cannot drive the tools-site profile login flow, so Admin
@@ -8,9 +8,9 @@ let scheduleAdmin;
 
 // Previews the page so it can be scheduled. Returns the shared { ok, error,
 // resp } envelope.
-async function ensurePreview(org, site, path) {
+async function ensurePreview(path) {
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
-  const res = await scheduleAdmin.preview({ org, site }).update(cleanPath);
+  const res = await scheduleAdmin.preview().update(cleanPath);
   return {
     ok: res.ok,
     error: res.ok ? '' : (res.error || 'Could not preview page before scheduling.'),
@@ -19,8 +19,8 @@ async function ensurePreview(org, site, path) {
 }
 
 // Records a schedule intent in the Admin log.
-async function writeIntent(org, site, entry) {
-  const res = await scheduleAdmin.log({ org, site }).update('', JSON.stringify({ entries: [entry] }));
+async function writeIntent(entry) {
+  const res = await scheduleAdmin.log().update('', JSON.stringify({ entries: [entry] }));
   return {
     ok: res.ok,
     error: res.ok ? '' : (res.error || 'Could not record schedule intent.'),
@@ -33,8 +33,8 @@ async function writeIntent(org, site, entry) {
 // reverse-map the source document URL via its `editUrl` status lookup — the
 // same mechanism Sidekick itself uses while editing, since the referrer URL
 // there has no relation to the page's web path.
-async function resolvePagePath(org, site, editUrl) {
-  const res = await scheduleAdmin.status({ org, site }).get('', { params: { editUrl } });
+async function resolvePagePath(editUrl) {
+  const res = await scheduleAdmin.status().get('', { params: { editUrl } });
   if (!res.ok) {
     return { path: '', error: res.error || 'Could not resolve the page being edited.', resp: res };
   }
@@ -97,7 +97,7 @@ async function handleSchedule() {
   disableForm(true);
 
   setStatus('Previewing page…');
-  const preview = await ensurePreview(org, site, path);
+  const preview = await ensurePreview(path);
   if (!preview.ok) {
     setStatus(preview.error, 'warning');
     disableForm(false);
@@ -108,7 +108,7 @@ async function handleSchedule() {
   const nonce = api.generateNonce();
 
   setStatus('Recording intent…');
-  const intent = await writeIntent(org, site, {
+  const intent = await writeIntent({
     route: 'schedule-page-intent',
     nonce,
     path,
@@ -156,14 +156,23 @@ function initContext() {
 }
 
 async function init() {
-  const admin = await getAdminClient();
-  scheduleAdmin = admin.withRequestInit({
-    mode: 'cors',
-    cache: 'no-cache',
-    credentials: 'same-origin',
-    redirect: 'follow',
-    referrerPolicy: 'no-referrer',
-  });
+  if (org && site) {
+    try {
+      const admin = await getAdminClientForSite({ org, site });
+      scheduleAdmin = admin.withRequestInit({
+        mode: 'cors',
+        cache: 'no-cache',
+        credentials: 'same-origin',
+        redirect: 'follow',
+        referrerPolicy: 'no-referrer',
+      });
+    } catch (error) {
+      missingContextMessage.textContent = error.message;
+      formWrap.hidden = true;
+      missingContext.hidden = false;
+      return;
+    }
+  }
 
   timeInput.addEventListener('input', () => {
     scheduleBtn.disabled = !timeInput.value;
@@ -176,7 +185,7 @@ async function init() {
   // resolve it via the Admin API instead of guessing.
   if (!path && !isProject && org && site && referrer) {
     setStatus('Resolving page…');
-    const resolved = await resolvePagePath(org, site, referrer);
+    const resolved = await resolvePagePath(referrer);
     if (resolved.path) {
       path = resolved.path;
     } else {

@@ -2,7 +2,7 @@ import { registerToolReady } from '../../scripts/scripts.js';
 import { ensureLogin } from '../../blocks/profile/profile.js';
 import { initConfigField } from '../../utils/config/config.js';
 import { logResponse } from '../../blocks/console/console.js';
-import getAdminClient from '../../scripts/admin-compat.js';
+import { getAdminClientForSite } from '../../scripts/admin-compat.js';
 import { executeAdminRequest } from '../../utils/admin-request.js';
 import * as api from './utils.js';
 
@@ -37,21 +37,21 @@ function log(resp, method, url) {
 // Records a schedule/delete intent in the Admin log. Auth is handled here (not
 // in utils.js) so the tools-site login/retry flow applies. Returns the shared
 // { ok, error, resp } envelope; resp is null when the user cancels login.
-async function writeIntent(org, site, entry) {
+async function writeIntent(entry) {
   const res = await executeAdminRequest(
-    () => scheduleAdmin.log({ org, site }).update('', JSON.stringify({ entries: [entry] })),
-    { org, site },
+    () => scheduleAdmin.log().update('', JSON.stringify({ entries: [entry] })),
+    scheduleAdmin,
   );
   if (!res) return { ok: false, error: 'Sign-in required to continue.', resp: null };
   return { ok: res.ok, error: res.ok ? '' : (res.error || 'Failed to record intent.'), resp: res };
 }
 
 // Removes the scheduledPublish annotation from a snapshot's manifest metadata.
-async function clearSnapshotScheduledPublish(org, site, snapshotId) {
+async function clearSnapshotScheduledPublish(snapshotId) {
   const name = snapshotId.startsWith('/') ? snapshotId.slice(1) : snapshotId;
   const getRes = await executeAdminRequest(
-    () => scheduleAdmin.snapshot({ org, site }).get(`/${name}`),
-    { org, site },
+    () => scheduleAdmin.snapshot().get(`/${name}`),
+    scheduleAdmin,
   );
   if (!getRes) return { ok: false, error: 'Sign-in required to continue.', resp: null };
   if (!getRes.ok) {
@@ -71,8 +71,8 @@ async function clearSnapshotScheduledPublish(org, site, snapshotId) {
   };
   delete updated.metadata.scheduledPublish;
   const postRes = await executeAdminRequest(
-    () => scheduleAdmin.snapshot({ org, site }).update(`/${name}`, JSON.stringify(updated)),
-    { org, site },
+    () => scheduleAdmin.snapshot().update(`/${name}`, JSON.stringify(updated)),
+    scheduleAdmin,
   );
   if (!postRes) return { ok: false, error: 'Sign-in required to continue.', resp: null };
   return {
@@ -119,10 +119,9 @@ function showConfirm(message, okLabel = 'Delete') {
 
 async function loadSchedule() {
   setStatus('Loading scheduled items…');
-  const writeViewIntent = (entry) => writeIntent(currentOrg, currentSite, entry);
   let viewNonce;
   try {
-    viewNonce = await api.ensureViewNonce(currentOrg, currentSite, writeViewIntent);
+    viewNonce = await api.ensureViewNonce(currentOrg, currentSite, writeIntent);
   } catch (err) {
     setStatus(err.message || 'Could not record view intent.', 'warning');
     renderEmptyList();
@@ -137,7 +136,7 @@ async function loadSchedule() {
     // session nonce stale — rotate and retry once
     api.invalidateViewNonceCache();
     try {
-      const fresh = await api.ensureViewNonce(currentOrg, currentSite, writeViewIntent);
+      const fresh = await api.ensureViewNonce(currentOrg, currentSite, writeIntent);
       result = await api.fetchSchedule(currentOrg, currentSite, fresh, onWait);
       log(result.resp, 'GET', `/schedule/${currentOrg}/${currentSite}`);
     } catch (err) {
@@ -174,7 +173,7 @@ async function handleDelete(entry) {
     ? 'delete-page-schedule-intent'
     : 'delete-snapshot-schedule-intent';
   const payload = entry.type === 'page' ? { path: entry.id } : { snapshotId: entry.id };
-  const intent = await writeIntent(currentOrg, currentSite, { route, nonce, ...payload });
+  const intent = await writeIntent({ route, nonce, ...payload });
   if (!intent.ok) {
     setStatus(intent.error || 'Could not record delete intent.', 'warning');
     return;
@@ -196,7 +195,7 @@ async function handleDelete(entry) {
   // worker would still publish it. A failure here is the harmless direction:
   // the worker schedule is already gone, only the display annotation lingers.
   if (entry.type === 'snapshot') {
-    const cleared = await clearSnapshotScheduledPublish(currentOrg, currentSite, entry.id);
+    const cleared = await clearSnapshotScheduledPublish(entry.id);
     log(cleared.resp, 'POST', `/snapshot/${currentOrg}/${currentSite}/main/${entry.id}`);
     if (!cleared.ok) {
       setStatus(`Schedule deleted, but the snapshot's scheduled date could not be cleared: ${cleared.error}`, 'warning');
@@ -268,6 +267,21 @@ async function loadSiteState() {
   if (!currentOrg || !currentSite) return;
   setButtons({ refresh: false });
   renderEmptyList();
+  try {
+    const admin = await getAdminClientForSite({ org: currentOrg, site: currentSite });
+    // The tools-site shell can drive the profile login/retry flow, so Admin calls
+    // go through executeAdminRequest. `same-origin` credentials match page-status.
+    scheduleAdmin = admin.withRequestInit({
+      mode: 'cors',
+      cache: 'no-cache',
+      credentials: 'same-origin',
+      redirect: 'follow',
+      referrerPolicy: 'no-referrer',
+    });
+  } catch (error) {
+    setStatus(error.message, 'warning');
+    return;
+  }
   setStatus('Checking scheduler registration…');
 
   const reg = await api.checkRegistration(currentOrg, currentSite);
@@ -312,17 +326,6 @@ function handleReset() {
 }
 
 async function init() {
-  const admin = await getAdminClient();
-  // The tools-site shell can drive the profile login/retry flow, so Admin calls
-  // go through executeAdminRequest. `same-origin` credentials match page-status.
-  scheduleAdmin = admin.withRequestInit({
-    mode: 'cors',
-    cache: 'no-cache',
-    credentials: 'same-origin',
-    redirect: 'follow',
-    referrerPolicy: 'no-referrer',
-  });
-
   await initConfigField();
   siteForm.addEventListener('submit', handleSubmit);
   resetBtn.addEventListener('click', handleReset);
