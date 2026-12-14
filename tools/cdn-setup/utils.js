@@ -3,6 +3,13 @@
 export const MAX_HOSTNAME_LENGTH = 63;
 export const BRANCH_NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
+export function parseCdnFieldValue(value) {
+  if (value === 'true' || value === 'false') {
+    return value === 'true';
+  }
+  return value;
+}
+
 export function validateBranchName(branch, site, org) {
   if (!branch) return null;
   if (!BRANCH_NAME_PATTERN.test(branch)) {
