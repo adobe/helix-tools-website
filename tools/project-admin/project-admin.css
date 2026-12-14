@@ -2,6 +2,11 @@
   display: none;
 }
 
+/* project-admin works through the sidekick, not with an Adobe sign-in */
+.project-admin .profile .profile-signin {
+  display: none;
+}
+
 .project-admin #site-admin-form {
   display: grid;
   gap: var(--spacing-s);
