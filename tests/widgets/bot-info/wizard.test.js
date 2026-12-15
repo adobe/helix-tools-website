@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   detectContentSourceKind,
+  getContentEditUrl,
   buildContentSource,
   contentSourceChanged,
   installsContent,
@@ -13,9 +14,9 @@ import {
 
 describe('bot-info:wizard.js', () => {
   describe('detectContentSourceKind', () => {
-    it('defaults to da for an empty url', () => {
-      assert.equal(detectContentSourceKind(''), 'da');
-      assert.equal(detectContentSourceKind(undefined), 'da');
+    it('defaults to sourcebus for an empty url', () => {
+      assert.equal(detectContentSourceKind(''), 'aem');
+      assert.equal(detectContentSourceKind(undefined), 'aem');
     });
 
     it('detects google drive', () => {
@@ -26,12 +27,22 @@ describe('bot-info:wizard.js', () => {
       assert.equal(detectContentSourceKind('https://example.sharepoint.com/sites/x'), 'onedrive');
     });
 
-    it('detects DA', () => {
-      assert.equal(detectContentSourceKind('https://content.da.live/org/site'), 'da');
+    it('falls back to BYOM for DA URLs', () => {
+      assert.equal(detectContentSourceKind('https://content.da.live/org/site'), 'byom');
     });
 
-    it('detects AEM (api.aem.live only)', () => {
+    it('maps markup sources to BYOM based on their configured type', () => {
+      assert.equal(detectContentSourceKind('https://api.aem.live/org/sites/site/source', 'markup'), 'byom');
+    });
+
+    it('detects AEM from the api.aem.live URL when no type is configured', () => {
       assert.equal(detectContentSourceKind('https://api.aem.live/org/sites/site/source'), 'aem');
+    });
+
+    it('maps configured source types directly', () => {
+      assert.equal(detectContentSourceKind('', 'sourcebus'), 'aem');
+      assert.equal(detectContentSourceKind('', 'google'), 'google');
+      assert.equal(detectContentSourceKind('', 'onedrive'), 'onedrive');
     });
 
     it('falls back to byom for unknown markup hosts, including adobeaemcloud/franklin.delivery', () => {
@@ -128,6 +139,32 @@ describe('bot-info:wizard.js', () => {
 
     it('omits the suffix when none is provided', () => {
       assert.equal(buildContentSource('https://x.example.com', 'byom').suffix, undefined);
+    });
+  });
+
+  describe('getContentEditUrl', () => {
+    it('opens Source Bus content in the DA editor', () => {
+      assert.equal(
+        getContentEditUrl('org', 'site', 'aem', ''),
+        'https://da.live/#/org/site',
+      );
+    });
+
+    it('opens DA content URLs in the DA editor even when configured as BYOM', () => {
+      assert.equal(
+        getContentEditUrl('org', 'site', 'byom', 'https://content.da.live/org/site/'),
+        'https://da.live/#/org/site',
+      );
+    });
+
+    it('does not treat lookalike hosts as DA content URLs', () => {
+      const url = 'https://content.da.live.example.com/org/site/';
+      assert.equal(getContentEditUrl('org', 'site', 'byom', url), url);
+    });
+
+    it('keeps other BYOM content URLs unchanged', () => {
+      const url = 'https://example.com/content';
+      assert.equal(getContentEditUrl('org', 'site', 'byom', url), url);
     });
   });
 

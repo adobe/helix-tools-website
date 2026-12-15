@@ -167,7 +167,7 @@ const displaySites = (sites, { limitedAccess = false } = {}) => {
   `;
 
   if (!limitedAccess) {
-    header.querySelector('.add-site-btn').addEventListener('click', () => openAddSiteModal(org.value, '', '', logFn));
+    header.querySelector('.add-site-btn').addEventListener('click', () => openAddSiteModal(org.value, '', '', logFn, null, 'sourcebus'));
   }
 
   sitesElem.appendChild(header);

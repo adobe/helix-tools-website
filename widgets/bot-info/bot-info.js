@@ -8,6 +8,7 @@ import {
 import {
   CONTENT_SOURCE_KINDS,
   detectContentSourceKind,
+  getContentEditUrl,
   buildContentSource,
   contentSourceChanged,
   installsContent,
@@ -145,17 +146,17 @@ async function loadConfig(api, { org, site, newOrg }, consoleBlock) {
 }
 
 /**
- * Read the current content-source selection from the form. DA is the default
- * with a fixed URL; the advanced options override it.
+ * Read the current content-source selection from the form. Source Bus is the
+ * default; advanced options override it.
  *
  * @returns {{kind: string, contentUrl: string, suffix: string}}
  */
-function readContentSelection(widget, org, site) {
+function readContentSelection(widget) {
   const useDifferent = widget.querySelector('.bot-info-advanced-check').checked;
-  const kind = useDifferent ? widget.querySelector('.bot-info-content-type').value : 'da';
+  const kind = useDifferent ? widget.querySelector('.bot-info-content-type').value : 'aem';
   const contentUrl = useDifferent
     ? widget.querySelector('.bot-info-content-url').value.trim()
-    : `https://content.da.live/${org}/${site}/`;
+    : '';
   const suffix = widget.querySelector('.bot-info-content-suffix').value.trim();
   return { kind, contentUrl, suffix };
 }
@@ -167,7 +168,7 @@ function renderForm(widget, config, {
   const orgList = widget.querySelector('.bot-info-user-list[data-scope="org"]');
   const siteList = widget.querySelector('.bot-info-user-list[data-scope="site"]');
   const selectedSourceSupportsImsGroups = () => {
-    const { kind, contentUrl, suffix } = readContentSelection(widget, org, site);
+    const { kind, contentUrl, suffix } = readContentSelection(widget);
     return supportsImsGroups(buildContentSource(contentUrl, kind, suffix));
   };
   const updateUserMessaging = () => {
@@ -201,17 +202,18 @@ function renderForm(widget, config, {
     });
   });
 
-  // content source — DA is the default with a fixed, read-only URL; the
+  // content source — Source Bus is the default; the
   // "use a different content source" checkbox reveals the non-DA options.
-  widget.querySelector('.bot-info-da-url').value = `https://content.da.live/${org}/${site}/`;
+  widget.querySelector('.bot-info-da-url').value = 'Built-in (api.aem.live)';
 
   const typeSelect = widget.querySelector('.bot-info-content-type');
-  CONTENT_SOURCE_KINDS.filter((k) => k.value !== 'da').forEach(({ value, label }) => {
+  CONTENT_SOURCE_KINDS.filter(({ value }) => value !== 'da').forEach(({ value, label }) => {
     const opt = document.createElement('option');
     opt.value = value;
     opt.textContent = label;
     typeSelect.append(opt);
   });
+  typeSelect.value = 'aem';
 
   const advancedCheck = widget.querySelector('.bot-info-advanced-check');
   const advanced = widget.querySelector('.bot-info-advanced');
@@ -250,13 +252,14 @@ function renderForm(widget, config, {
     updateUserMessaging();
   };
 
-  // prefill from the existing content source, opening "advanced" for non-DA
+  // Prefill from the existing content source, opening advanced options when it
+  // is not Source Bus.
   const loadedSource = config.siteConfig.content?.source;
   const loadedUrl = loadedSource?.type === 'sourcebus'
     ? aemContentUrl(org, site)
     : loadedSource?.url || url || '';
-  const loadedKind = detectContentSourceKind(loadedUrl);
-  if (loadedUrl && loadedKind !== 'da') {
+  const loadedKind = detectContentSourceKind(loadedUrl, loadedSource?.type);
+  if (loadedSource?.type !== 'sourcebus' && loadedUrl) {
     advancedCheck.checked = true;
     typeSelect.value = loadedKind;
     urlInput.value = loadedUrl;
@@ -310,7 +313,7 @@ async function submitConfig(api, widget, config, { org, site, newOrg }, consoleB
 
   const siteList = widget.querySelector('.bot-info-user-list[data-scope="site"]');
   const siteUsers = collectUsers(siteList);
-  const { kind, contentUrl, suffix } = readContentSelection(widget, org, site);
+  const { kind, contentUrl, suffix } = readContentSelection(widget);
   const access = buildAccessConfig(config.access, siteUsers);
   // the built-in AEM content source serves content through the admin API, so
   // admin access must always be authenticated (rather than the default 'auto')
@@ -388,13 +391,11 @@ async function deleteApiKey(api, { org, site, newOrg }, tokenId, consoleBlock) {
 }
 
 /**
- * Point the "manage your content" link at the DA editor for DA and built-in
- * AEM sources (both are authored in DA), otherwise straight at the content
- * source URL.
+ * Point the "manage your content" link at DA for built-in AEM and DA content
+ * URLs, otherwise straight at the content source URL.
  */
 function setCreateContentLink(widget, org, site, kind, contentUrl) {
-  const daEdited = kind === 'da' || kind === 'aem';
-  const editUrl = daEdited ? `https://da.live/#/${org}/${site}` : contentUrl;
+  const editUrl = getContentEditUrl(org, site, kind, contentUrl);
   const contentSource = widget.querySelector('.bot-info-content-source');
   if (!contentSource) return;
   const link = document.createElement('a');
@@ -502,7 +503,7 @@ function renderReview(widget, { org, site, newOrg }) {
   addLink(codeLi, `https://github.com/${org}/${site}`);
 
   // 2. Content — type on its own line, then the URL for external sources
-  const { kind, contentUrl } = readContentSelection(widget, org, site);
+  const { kind, contentUrl } = readContentSelection(widget);
   const entry = CONTENT_SOURCE_KINDS.find((k) => k.value === kind);
   const contentLi = addItem('Content', 1);
   if (entry) {
@@ -525,7 +526,7 @@ function renderReview(widget, { org, site, newOrg }) {
 /**
  * Reveal the confirmation ("done") panel. With a `summary` it reflects the saved
  * changes; without one (e.g. the user skipped setup after a load error) it
- * shows an adapted view with just the next-steps and DA defaults.
+ * shows an adapted view with just the next-steps and Source Bus defaults.
  */
 function showConfirmation(widget, ctx, summary) {
   const { org, site } = ctx;
@@ -539,7 +540,7 @@ function showConfirmation(widget, ctx, summary) {
     renderDidList(widget, ctx, summary);
     setCreateContentLink(widget, org, site, summary.contentKind, summary.contentUrl);
   } else {
-    setCreateContentLink(widget, org, site, 'da', `https://content.da.live/${org}/${site}/`);
+    setCreateContentLink(widget, org, site, 'aem', '');
   }
 
   // setup is done, so the step hash is no longer meaningful — drop it
@@ -724,7 +725,7 @@ export default async function decorate(widget) {
     });
 
     // unchecking "use a different content source" makes the step valid again
-    // (DA default), so drop any pending content-source error
+    // (Source Bus default), so drop any pending content-source error
     widget.querySelector('.bot-info-advanced-check').addEventListener('change', (e) => {
       if (!e.target.checked) setHidden(errorEl, true);
     });
