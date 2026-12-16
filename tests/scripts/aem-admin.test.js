@@ -57,6 +57,12 @@ describe('aem-admin.js — H6 URL contract', () => {
       assert.equal(calls[0].url, 'https://api.aem.live/adobe/sites/x/config/robots.txt');
     });
 
+    it('access.json writes drop admin.requireAuth, which H6 does not define', async () => {
+      const body = JSON.stringify({ admin: { requireAuth: 'auto', role: { admin: ['a@b.c'] } } });
+      await admin.config({ org: 'adobe', site: 'x' }).select('access.json').update(body);
+      assert.deepEqual(JSON.parse(calls[0].init.body), { admin: { role: { admin: ['a@b.c'] } } });
+    });
+
     it('select from org root descends into /{org}/config/ — not equivalent to config({org, site})', async () => {
       // Unlike H5 (where /config/{org} is a fixed prefix), H6's config.json IS
       // the org root's leaf, so descending from it does not reach the same

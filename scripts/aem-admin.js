@@ -104,11 +104,24 @@ function createAdmin(defaults = {}) {
     }
   }
 
+  // The published H6 access schema has no admin.requireAuth (H5-only field), so drop it.
+  function stripUnsupported(url, body) {
+    if (typeof body !== 'string' || !/\/access\.json$/.test(url.split('?')[0])) return body;
+    try {
+      const parsed = JSON.parse(body);
+      if (!parsed?.admin || !('requireAuth' in parsed.admin)) return body;
+      const { requireAuth, ...admin } = parsed.admin;
+      return JSON.stringify({ ...parsed, admin });
+    } catch {
+      return body;
+    }
+  }
+
   function bindConfig(url) {
     const write = (method, body, opts) => {
       const init = { method, url, params: opts?.params };
       if (body !== undefined && body !== null) {
-        init.body = body;
+        init.body = stripUnsupported(url, body);
         init.contentType = deriveContentType(url);
       }
       return request(init);

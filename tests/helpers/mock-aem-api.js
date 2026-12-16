@@ -128,7 +128,33 @@ function compile(template) {
   return { names, regex: new RegExp(`^${source}$`) };
 }
 
-const ROUTES = Object.entries(SPEC.paths).map(([template, ops]) => ({
+// The published spec may omit the generic `config/{path}` routes and list only some config
+// objects as explicit paths, yet H6 serves every config object of the org/site schema at
+// `config/{object}`. Synthesize the generic routes so those calls resolve; checkConfigPath
+// still rejects anything that is not a schema property. Explicit spec paths win by specificity.
+const GENERIC_CONFIG_OPS = {
+  '/{org}/config/{path}': {
+    get: { operationId: 'getConfigOrgSub' },
+    post: { operationId: 'updateConfigOrgSub' },
+    delete: { operationId: 'deleteConfigOrgSub' },
+  },
+  '/{org}/sites/{site}/config/{path}': {
+    get: { operationId: 'getConfigSiteSub' },
+    post: { operationId: 'updateConfigSiteSub' },
+    delete: { operationId: 'deleteConfigSiteSub' },
+  },
+};
+// Per-object spec paths (users, secrets, ...) are dropped in favour of the generic routes so
+// every config object is handled and schema-validated the same way, documented or not.
+const CONFIG_OBJECT_PATH = /^\/\{org\}(\/sites\/\{site\})?\/config\/(?!robots\.txt$)/;
+const ALL_PATHS = {
+  ...Object.fromEntries(Object.entries(GENERIC_CONFIG_OPS)
+    .filter(([template]) => !SPEC.paths[template])),
+  ...Object.fromEntries(Object.entries(SPEC.paths)
+    .filter(([template]) => !CONFIG_OBJECT_PATH.test(template) || template.endsWith('{path}'))),
+};
+
+const ROUTES = Object.entries(ALL_PATHS).map(([template, ops]) => ({
   template,
   ...compile(template),
   literalLength: template.replace(/\{\w+\}/g, '').length,
@@ -169,7 +195,8 @@ function readBody(init) {
  * - Unmatched path -> 404, wrong method -> 405; both are recorded in `violations`.
  * - Every response is declared per test with `respond()`. A routed operation with no declared
  *   response returns 501 and is recorded in `violations`; nothing is generated from the spec.
- * - Config sub-routes (`.../config/{path}`): the first `{path}` segment must be a property of the
+ * - Config sub-routes (`.../config/{path}`): synthesized for org and site when the spec lacks them.
+ *   The first `{path}` segment must be a property of the
  *   org/site/profile config schema, nested segments must resolve through it, and write bodies are
  *   validated against that property's schema. Failures are recorded in `violations` (404/400).
  *   SPEC GAP rules (behavior the spec does not describe): a single user POSTed to org `users` is
