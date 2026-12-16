@@ -2,100 +2,52 @@ import { registerToolReady } from '../../scripts/scripts.js';
 import { initConfigField } from '../../utils/config/config.js';
 import { logResponse } from '../../blocks/console/console.js';
 import { loadIcon, icon, showToast } from '../../utils/card-ui/card-ui.js';
-import getAdminClient from '../../scripts/admin-compat.js';
-import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
-import { parseUsersFromAccessConfig, buildAccessConfig } from './utils.js';
+import { getAdminClientForOrg, getAdminClientForSite } from '../../scripts/admin-compat.js';
+import {
+  readOrgConfig, readSiteAccess, readSiteContent, readSiteAggregated, writeSiteAccess,
+  updateOrgUser, removeOrgUser, addOrgUser,
+} from './api.js';
+import getInheritedUsers from './inherited.js';
+import { AuthMode } from '../../utils/admin-request.js';
+import { parseUsersFromAccessConfig, buildAccessConfig, supportsImsGroups } from '../../utils/users/users.js';
+import { createUserRow, collectUsers, userRowErrors } from '../../utils/users/user-row.js';
 import { ROLE_DESCRIPTIONS } from '../../utils/roles/roles.js';
 import { createRolesField } from '../../utils/roles/roles-field.js';
 
 const VIEW_STORAGE_KEY = 'user-admin-view';
-
-let admin;
 
 const adminForm = document.getElementById('admin-form');
 const site = document.getElementById('site');
 const org = document.getElementById('org');
 const consoleBlock = document.querySelector('.console');
 const usersContainer = document.getElementById('users-container');
-const accessConfig = { type: 'org', users: [], originalSiteAccess: {} };
+// `client` is pinned until the next load: edits to the form inputs don't retarget requests.
+const accessConfig = {
+  type: 'org', users: [], originalSiteAccess: {}, client: null, imsGroups: true,
+};
 
-async function getOrgConfig() {
-  const result = await executeAdminRequest(
-    async () => {
-      const res = await admin.config({ org: org.value }).read();
-      logResponse(consoleBlock, res.status, [res.request.method, res.request.url, res.error]);
-      return res;
-    },
-    { org: org.value, policy: AuthMode.PREFLIGHT_AND_RETRY },
-  );
-  if (!result) return null;
-  return result.ok ? result.json() : null;
-}
+const log = (res) => logResponse(
+  consoleBlock,
+  res.status,
+  [res.request.method, res.request.url, res.error],
+);
 
-async function getSiteAccessConfig() {
-  const result = await executeAdminRequest(
-    async () => {
-      const res = await admin.config({ org: org.value, site: site.value })
-        .select('access.json')
-        .read();
-      logResponse(consoleBlock, res.status, [res.request.method, res.request.url, res.error]);
-      return res;
-    },
-    { org: org.value, site: site.value, policy: AuthMode.PREFLIGHT_AND_RETRY },
-  );
-  if (!result) return null;
-  if (result.status === 404) return { admin: { role: {} } };
-  return result.ok ? result.json() : null;
-}
+const getOrgConfig = (client) => readOrgConfig(client, log);
+const getSiteAccessConfig = (client) => readSiteAccess(client, log);
 
 async function updateSiteAccess() {
-  const { originalSiteAccess, users } = accessConfig;
-  const access = buildAccessConfig(originalSiteAccess, users);
-  const result = await executeAdminRequest(
-    async () => {
-      const res = await admin.config({ org: org.value, site: site.value })
-        .select('access.json')
-        .update(JSON.stringify(access));
-      logResponse(consoleBlock, res.status, [res.request.method, res.request.url, res.error]);
-      return res;
-    },
-    { org: org.value, site: site.value },
-  );
-  return result?.ok ?? false;
+  const { originalSiteAccess, users, client } = accessConfig;
+  return writeSiteAccess(client, log, buildAccessConfig(originalSiteAccess, users));
 }
 
-async function updateOrgUserRoles(user) {
-  const result = await executeAdminRequest(
-    async () => {
-      const res = await admin.config({ org: org.value })
-        .select(`users/${user.id}.json`)
-        .update(JSON.stringify(user));
-      logResponse(consoleBlock, res.status, [res.request.method, res.request.url, res.error]);
-      return res;
-    },
-    { org: org.value },
-  );
-  return result?.ok ?? false;
-}
+const updateOrgUserRoles = (user) => updateOrgUser(accessConfig.client, log, user);
 
 async function deleteUserFromSite(user) {
   accessConfig.users = accessConfig.users.filter((u) => u.email !== user.email);
   return updateSiteAccess();
 }
 
-async function deleteUserFromOrg(user) {
-  const result = await executeAdminRequest(
-    async () => {
-      const res = await admin.config({ org: org.value })
-        .select(`users/${user.id}.json`)
-        .remove();
-      logResponse(consoleBlock, res.status, [res.request.method, res.request.url, res.error]);
-      return res;
-    },
-    { org: org.value },
-  );
-  return result?.ok ?? false;
-}
+const deleteUserFromOrg = (user) => removeOrgUser(accessConfig.client, log, user);
 
 async function addUsersToSite(users) {
   const snapshot = [...accessConfig.users];
@@ -112,20 +64,11 @@ async function addUsersToSite(users) {
 
 async function addUsersToOrg(users) {
   let added = 0;
+  const { client } = accessConfig;
   try {
     await users.reduce(async (prevPromise, user) => {
       await prevPromise;
-      const result = await executeAdminRequest(
-        async () => {
-          const res = await admin.config({ org: org.value })
-            .select('users.json')
-            .update(JSON.stringify(user));
-          logResponse(consoleBlock, res.status, [res.request.method, res.request.url, res.error]);
-          return res;
-        },
-        { org: org.value },
-      );
-      if (result?.ok) {
+      if (await addOrgUser(client, log, user)) {
         added += 1;
         accessConfig.users.push(user);
       } else {
@@ -155,61 +98,6 @@ function createRolesReference() {
   link.className = 'roles-reference-link';
   link.textContent = 'Learn more about roles';
   return link;
-}
-
-let entryIdCounter = 0;
-
-function createUserEntry(entriesContainer, updateSaveLabel, selectedRoles = []) {
-  entryIdCounter += 1;
-  const entryId = entryIdCounter;
-  const entry = document.createElement('div');
-  entry.className = 'user-entry';
-
-  const header = document.createElement('div');
-  header.className = 'user-entry-header';
-  const removeBtn = document.createElement('button');
-  removeBtn.type = 'button';
-  removeBtn.className = 'user-entry-remove';
-  removeBtn.textContent = 'Remove';
-  header.appendChild(removeBtn);
-
-  const emailField = document.createElement('div');
-  emailField.className = 'form-field';
-  const emailLabel = document.createElement('label');
-  emailLabel.htmlFor = `user-email-${entryId}`;
-  emailLabel.textContent = 'Email';
-  const emailInput = document.createElement('input');
-  emailInput.type = 'email';
-  emailInput.id = `user-email-${entryId}`;
-  emailInput.required = true;
-  emailInput.placeholder = 'user@example.com';
-  emailField.appendChild(emailLabel);
-  emailField.appendChild(emailInput);
-
-  const rolesFieldId = `user-roles-${entryId}`;
-  const rolesField = document.createElement('div');
-  rolesField.className = 'form-field';
-  const rolesLabel = document.createElement('label');
-  rolesLabel.id = rolesFieldId;
-  rolesLabel.textContent = 'Roles';
-  const rolesContainer = createRolesField(selectedRoles);
-  rolesContainer.setAttribute('role', 'group');
-  rolesContainer.setAttribute('aria-labelledby', rolesFieldId);
-  rolesField.appendChild(rolesLabel);
-  rolesField.appendChild(rolesContainer);
-
-  entry.appendChild(header);
-  entry.appendChild(emailField);
-  entry.appendChild(rolesField);
-
-  removeBtn.addEventListener('click', () => {
-    entry.remove();
-    updateSaveLabel();
-  });
-
-  entriesContainer.appendChild(entry);
-  updateSaveLabel();
-  return entry;
 }
 
 function showModalError(dialog, message) {
@@ -354,7 +242,7 @@ function openAddUsersModal(onSave) {
   footerDiv.prepend(rolesReference);
 
   setConfirmClose(async () => {
-    const emails = dialog.querySelectorAll('input[type="email"]');
+    const emails = dialog.querySelectorAll('.user-row-email');
     const hasData = [...emails].some((input) => input.value.trim() !== '');
     const checkboxes = dialog.querySelectorAll('input[type="checkbox"]');
     const hasRoles = [...checkboxes].some((cb) => cb.checked);
@@ -374,21 +262,30 @@ function openAddUsersModal(onSave) {
   bodyDiv.appendChild(form);
 
   const updateSaveLabel = () => {
-    const count = entriesContainer.querySelectorAll('.user-entry').length;
-    saveBtn.textContent = `Add ${count} User${count !== 1 ? 's' : ''}`;
+    if (saveBtn.disabled) return;
+    const count = [...entriesContainer.querySelectorAll('.user-row-email')]
+      .filter((input) => input.value.trim()).length;
+    saveBtn.textContent = count ? `Add ${count} User${count !== 1 ? 's' : ''}` : 'Add Users';
   };
 
-  const firstEntry = createUserEntry(entriesContainer, updateSaveLabel);
-  firstEntry.querySelector('input[type="email"]').focus();
+  const addEntry = (roles = []) => {
+    const entry = createUserRow({ roles }, {
+      onChange: updateSaveLabel, imsGroups: accessConfig.imsGroups,
+    });
+    entriesContainer.appendChild(entry);
+    updateSaveLabel();
+    entry.querySelector('.user-row-email').focus();
+    return entry;
+  };
+
+  addEntry();
 
   addAnotherBtn.addEventListener('click', () => {
-    const previousEntries = entriesContainer.querySelectorAll('.user-entry');
-    const previousEntry = previousEntries[previousEntries.length - 1];
+    const previousEntry = entriesContainer.querySelector('.user-row:last-child');
     const previousRoles = previousEntry
       ? [...previousEntry.querySelectorAll('input[type="checkbox"]:checked')].map((cb) => cb.value)
       : [];
-    const entry = createUserEntry(entriesContainer, updateSaveLabel, previousRoles);
-    entry.querySelector('input[type="email"]').focus();
+    const entry = addEntry(previousRoles);
     entry.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
 
@@ -396,48 +293,26 @@ function openAddUsersModal(onSave) {
     e.preventDefault();
     clearModalError(dialog);
 
-    const entries = entriesContainer.querySelectorAll('.user-entry');
-    const users = [];
-    let hasError = false;
+    entriesContainer.querySelectorAll('.user-row').forEach((entry) => entry.classList.remove('has-error'));
 
-    const flagError = (entry, message, focusEl) => {
-      entry.classList.add('has-error');
-      entry.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      if (focusEl) focusEl.focus();
-      showModalError(dialog, message);
-      hasError = true;
-    };
+    const [rowError] = userRowErrors(entriesContainer, { existing: accessConfig.users });
+    if (rowError) {
+      rowError.row.classList.add('has-error');
+      rowError.row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      rowError.input.focus();
+      showModalError(dialog, rowError.message);
+      return;
+    }
 
-    entries.forEach((entry) => entry.classList.remove('has-error'));
+    const users = collectUsers(entriesContainer);
+    if (users.length === 0) {
+      showModalError(dialog, 'Enter at least one user before saving.');
+      entriesContainer.querySelector('.user-row-email')?.focus();
+      return;
+    }
 
-    entries.forEach((entry) => {
-      if (hasError) return;
-      const emailInput = entry.querySelector('input[type="email"]');
-      const email = emailInput.value.trim();
-      const roles = [...entry.querySelectorAll('input[type="checkbox"]:checked')]
-        .map((cb) => cb.value);
-
-      if (!email) { flagError(entry, 'Please enter an email for each user', emailInput); return; }
-      if (!emailInput.validity.valid) { flagError(entry, `Invalid email: ${email}`, emailInput); return; }
-      if (roles.length === 0) { flagError(entry, 'Please select at least one role for each user'); return; }
-
-      const emailLower = email.toLowerCase();
-      if (users.some((u) => u.email.toLowerCase() === emailLower)) {
-        flagError(entry, `Duplicate email in batch: ${email}`);
-        return;
-      }
-      if (accessConfig.users.some((u) => u.email.toLowerCase() === emailLower)) {
-        flagError(entry, `User already exists: ${email}`);
-        return;
-      }
-
-      users.push({ email, roles });
-    });
-
-    if (hasError || users.length === 0) return;
-
-    const validEntries = [...entriesContainer.querySelectorAll('.user-entry')]
-      .filter((entry) => entry.querySelector('input[type="email"]').value.trim());
+    const validEntries = [...entriesContainer.querySelectorAll('.user-row')]
+      .filter((entry) => entry.querySelector('.user-row-email').value.trim());
 
     saveBtn.disabled = true;
     saveBtn.textContent = 'Saving...';
@@ -541,9 +416,9 @@ function openEditUserModal(user, onSave) {
   deleteBtn.addEventListener('click', async () => {
     clearModalError(dialog);
     // eslint-disable-next-line no-alert
-    const emailCheck = prompt(`To confirm deletion, enter the email: ${user.email}`);
-    if (emailCheck !== user.email) {
-      if (emailCheck !== null) showModalError(dialog, 'Email did not match');
+    const userCheck = prompt(`To confirm deletion, enter: ${user.email}`);
+    if (userCheck?.trim() !== user.email) {
+      if (userCheck !== null) showModalError(dialog, 'Entry did not match');
       return;
     }
 
@@ -575,9 +450,9 @@ function openEditUserModal(user, onSave) {
   });
 }
 
-function createUserCard(user) {
+function createUserCard(user, { readOnly = false } = {}) {
   const card = document.createElement('div');
-  card.className = 'card-item user-card';
+  card.className = `card-item user-card${readOnly ? ' read-only' : ''}`;
   card.dataset.email = user.email.toLowerCase();
 
   // Build card structure safely to prevent XSS
@@ -588,7 +463,7 @@ function createUserCard(user) {
   userIcon.className = 'user-icon';
   userIcon.innerHTML = icon('user');
 
-  const nameEl = document.createElement('h3');
+  const nameEl = document.createElement(readOnly ? 'h4' : 'h3');
   nameEl.className = 'card-item-name';
   nameEl.textContent = user.email;
 
@@ -604,6 +479,10 @@ function createUserCard(user) {
     badge.title = ROLE_DESCRIPTIONS[role]?.description || '';
     badgesDiv.appendChild(badge);
   });
+
+  card.appendChild(infoDiv);
+  card.appendChild(badgesDiv);
+  if (readOnly) return card;
 
   const openEdit = () => {
     openEditUserModal(user, async (updatedUser) => {
@@ -633,22 +512,70 @@ function createUserCard(user) {
   // is modal and catches those clicks itself.
   card.addEventListener('click', openEdit);
 
-  card.appendChild(infoDiv);
-  card.appendChild(badgesDiv);
   card.appendChild(actionsDiv);
 
   return card;
 }
 
-function displayUsers(users) {
+function createInheritedGroup(title, users, noun, listView) {
+  const group = document.createElement('section');
+  group.className = 'inherited-group';
+  const heading = document.createElement('h3');
+  heading.append(...[title].flat());
+  group.appendChild(heading);
+
+  const count = document.createElement('p');
+  count.className = 'inherited-note inherited-count';
+  count.textContent = `${users.length} ${noun} user${users.length !== 1 ? 's' : ''}`;
+  group.appendChild(count);
+
+  const grid = document.createElement('div');
+  grid.className = `card-grid ${listView ? 'list-view' : ''}`;
+  [...users]
+    .sort((a, b) => a.email.localeCompare(b.email))
+    .forEach((user) => grid.appendChild(createUserCard(user, { readOnly: true })));
+  group.appendChild(grid);
+  return group;
+}
+
+function createInheritedSection(inherited, orgName, listView) {
+  const section = document.createElement('section');
+  section.className = 'inherited-access';
+  section.setAttribute('aria-labelledby', 'inherited-access-title');
+  const heading = document.createElement('h2');
+  heading.id = 'inherited-access-title';
+  heading.textContent = 'Inherited access';
+  const intro = document.createElement('p');
+  intro.className = 'field-help-text';
+  intro.textContent = 'The following inherited access configuration also applies to this site.';
+  const { org: orgUsers, profile } = inherited;
+  // Unreadable (null) or empty sources are omitted; reads require config:read on each scope.
+  const groups = [];
+  if (orgUsers?.length) {
+    const orgLink = document.createElement('a');
+    orgLink.href = `?${new URLSearchParams({ org: orgName, site: '' })}`;
+    orgLink.title = 'Manage organization users';
+    orgLink.textContent = orgName;
+    groups.push(createInheritedGroup(['Organization: ', orgLink], orgUsers, 'org', listView));
+  }
+  if (profile.users?.length) {
+    groups.push(createInheritedGroup(`Profile: ${profile.name}`, profile.users, 'profile', listView));
+  }
+  if (!groups.length) return null;
+  section.append(heading, intro, ...groups);
+  return section;
+}
+
+function displayUsers(users, inherited = null) {
   usersContainer.innerHTML = '';
 
   const savedView = localStorage.getItem(VIEW_STORAGE_KEY) || 'grid';
 
+  const scope = accessConfig.type === 'site' ? 'site' : 'org';
   const header = document.createElement('div');
   header.className = 'card-header';
   header.innerHTML = `
-    <span class="card-count">${users.length} user${users.length !== 1 ? 's' : ''}</span>
+    <span class="card-count">${users.length} ${scope} user${users.length !== 1 ? 's' : ''}</span>
     <div class="card-actions">
       <div class="card-search">
         <input type="text" placeholder="Search users..." class="search-input" />
@@ -672,7 +599,7 @@ function displayUsers(users) {
   const searchInput = header.querySelector('.search-input');
   searchInput.addEventListener('input', (e) => {
     const query = e.target.value.toLowerCase().trim();
-    grid.querySelectorAll('.user-card').forEach((card) => {
+    usersContainer.querySelectorAll('.user-card').forEach((card) => {
       const { email } = card.dataset;
       const hidden = !email.includes(query);
       if (hidden) {
@@ -689,7 +616,8 @@ function displayUsers(users) {
       const { view } = btn.dataset;
       header.querySelectorAll('.view-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
-      grid.classList.toggle('list-view', view === 'list');
+      usersContainer.querySelectorAll('.card-grid')
+        .forEach((g) => g.classList.toggle('list-view', view === 'list'));
       localStorage.setItem(VIEW_STORAGE_KEY, view);
     });
   });
@@ -715,6 +643,21 @@ function displayUsers(users) {
   });
 
   usersContainer.appendChild(grid);
+  if (inherited) {
+    const section = createInheritedSection(inherited, accessConfig.client.coords.org, savedView === 'list');
+    if (section) usersContainer.appendChild(section);
+  }
+}
+
+async function readInheritedOrgConfig(orgName) {
+  try {
+    const client = await getAdminClientForOrg({ org: orgName });
+    return await readOrgConfig(client, log, { policy: AuthMode.NONE });
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.error('Failed to read org config:', error);
+    return null;
+  }
 }
 
 adminForm.addEventListener('submit', async (e) => {
@@ -722,36 +665,71 @@ adminForm.addEventListener('submit', async (e) => {
   usersContainer.innerHTML = '<p class="loading">Loading users...</p>';
 
   if (site.value) {
-    accessConfig.type = 'site';
-    const config = await getSiteAccessConfig();
+    let client;
+    try {
+      client = await getAdminClientForSite({ org: org.value, site: site.value });
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error('Failed to create site admin client:', error);
+      usersContainer.innerHTML = '<p class="error">Failed to load users</p>';
+      return;
+    }
+    const config = await getSiteAccessConfig(client);
     if (!config) {
       usersContainer.innerHTML = '<p class="error">Failed to load users</p>';
       return;
     }
 
+    const content = await readSiteContent(client, log);
+    if (!content) {
+      usersContainer.innerHTML = '<p class="error">Failed to load content source</p>';
+      return;
+    }
+
+    accessConfig.type = 'site';
+    accessConfig.imsGroups = supportsImsGroups(content.source);
+    accessConfig.client = client;
     accessConfig.originalSiteAccess = config;
     accessConfig.users = parseUsersFromAccessConfig(config);
-    displayUsers(accessConfig.users);
+    const [aggregated, orgConfig] = await Promise.all([
+      readSiteAggregated(client, log),
+      readInheritedOrgConfig(client.coords.org),
+    ]);
+    const inherited = getInheritedUsers({ siteUsers: accessConfig.users, aggregated, orgConfig });
+    displayUsers(accessConfig.users, inherited);
   } else {
-    accessConfig.type = 'org';
-    const config = await getOrgConfig();
+    let client;
+    try {
+      client = await getAdminClientForOrg({ org: org.value });
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error('Failed to create org admin client:', error);
+      usersContainer.innerHTML = '<p class="error">Failed to load users</p>';
+      return;
+    }
+    const config = await getOrgConfig(client);
     if (!config) {
       usersContainer.innerHTML = '<p class="error">Failed to load users</p>';
       return;
     }
 
+    accessConfig.type = 'org';
+    accessConfig.imsGroups = true;
+    accessConfig.client = client;
     accessConfig.users = config.users || [];
     displayUsers(accessConfig.users);
   }
 });
 
 async function init() {
-  admin = await getAdminClient();
   // Load required icons
   const neededIcons = ['user', 'edit', 'grid', 'list', 'trash'];
   await Promise.all(neededIcons.map(loadIcon));
 
   await initConfigField();
+  // An explicitly empty site param (e.g. the inherited org link) selects the org view.
+  const params = new URLSearchParams(window.location.search);
+  if (params.has('site') && !params.get('site')) site.value = '';
 
   if (org.value) {
     adminForm.dispatchEvent(new Event('submit'));
