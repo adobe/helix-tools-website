@@ -190,7 +190,7 @@ function createAdmin(defaults = {}) {
     return { ...Object.fromEntries(caps.map((c) => [c, all[c]])), url: baseUrl };
   }
 
-  function status(coords) { return bindOperation(opBase('status', coords), ['get', 'update']); }
+  function status(coords) { return bindOperation(opBase('status', coords), ['get']); }
   function preview(coords) { return bindOperation(opBase('preview', coords), ['get', 'update', 'remove', 'bulk']); }
   function live(coords) { return bindOperation(opBase('live', coords), ['get', 'update', 'remove', 'bulk']); }
   function code(coords) { return bindOperation(opBase('code', coords), ['get', 'update', 'remove']); }

@@ -36,7 +36,7 @@ describe('getAdminClient()', () => {
   });
 });
 
-// getAdminClientForSite() is the main entry point for per-site H5/H6
+// getAdminClientForSite() is the only public entry point for per-site H5/H6
 // selection and binding. Probe requests are intercepted; resources use the real adapters.
 describe('getAdminClientForSite()', () => {
   const originalFetch = global.fetch;
@@ -223,6 +223,17 @@ describe('getAdminClientForSite()', () => {
   });
 
   [
+    { backend: 'H5', header: null, bulkStatus: true },
+    { backend: 'H6', header: 'true', bulkStatus: false },
+  ].forEach(({ backend, header, bulkStatus }) => {
+    it(`exposes a bulk status job on ${backend}: ${bulkStatus}`, async () => {
+      stubFetch(header);
+      const client = await getAdminClientForSite({ org: `bulk-status-${backend}`, site: 'docs' });
+      assert.equal(typeof client.status().update === 'function', bulkStatus);
+    });
+  });
+
+  [
     { backend: 'H5', header: null, versionParam: 'hlx-admin-version' },
     { backend: 'H6', header: 'true', versionParam: 'aem-api-version' },
   ].forEach(({ backend, header, versionParam }) => {
@@ -240,15 +251,15 @@ describe('getAdminClientForSite()', () => {
 
       [defaults, pinned, unpinned].forEach((client) => {
         assert.deepEqual(client.coords, coords);
-        assert.equal(client.status().url, base.status().url);
+        assert.equal(client.preview().url, base.preview().url);
       });
-      const root = base.status().url;
+      const root = base.preview().url;
       const rawUrl = `${base.job().url}/api-returned-job`;
       calls.length = 0;
-      await base.status().get('/base');
-      await defaults.status().get('/defaults');
-      await pinned.status().update('/pinned', '{}');
-      await unpinned.status().get('/unpinned');
+      await base.preview().get('/base');
+      await defaults.preview().get('/defaults');
+      await pinned.preview().update('/pinned', '{}');
+      await unpinned.preview().get('/unpinned');
       await pinned.raw('GET', rawUrl);
 
       assert.deepEqual(calls.map(({ url }) => url), [

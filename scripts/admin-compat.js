@@ -160,17 +160,14 @@ export default async function getAdminClient() {
  * sidekick config, present even on unauthenticated (401) responses. The
  * `use-h6-api` localStorage override forces H6 without a network call.
  *
- * Use {@link getAdminClientForSite} to get the matching client; call this
- * directly only when behavior must branch on the backend beyond the client.
+ * Not exported — {@link getAdminClientForSite} is the public entry point for
+ * per-site selection.
  *
- * @param {import('./admin-types.js').SiteCoordinates} coords
- * @param {boolean} [forceH6] Defaults to the `use-h6-api` override.
+ * @param {import('./admin-types.js').BoundCoordinates} coords
+ * @param {boolean} forceH6
  * @returns {Promise<boolean>}
  */
-export async function isHelix6(
-  { org, site, ref = 'main' },
-  forceH6 = window.localStorage.getItem(H6_FLAG) !== null,
-) {
+async function isHelix6({ org, site, ref = 'main' }, forceH6) {
   if (forceH6) return true;
   // Null omits an operation ref, but detection still needs a concrete config URL.
   const url = `https://admin.hlx.page/sidekick/${org}/${site}/${ref ?? 'main'}/config.json`;

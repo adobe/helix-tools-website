@@ -53,21 +53,23 @@ export function validatePath(path) {
 }
 
 /**
- * Fetches the site's content source type: the sidekick config on H5,
- * the aggregated site config on H6.
+ * Fetches the site's content source type from its aggregated config, or from
+ * its sidekick config when the aggregated config cannot be read.
  * @param {Object} admin - Site-bound admin client.
- * @param {boolean} h6 - Site runs on the Helix 6 API.
  * @returns {Promise<string|undefined>}
  */
-export async function fetchContentSourceType(admin, h6) {
-  try {
-    const res = await (h6 ? admin.aggregated() : admin.sidekick()).read();
-    if (!res.ok) return undefined;
-    const json = await res.json();
-    return h6 ? json.content?.source?.type : json.contentSourceType;
-  } catch {
-    return undefined;
-  }
+export async function fetchContentSourceType(admin) {
+  const readJson = async (resource) => {
+    try {
+      const res = await resource.read();
+      return res.ok ? await res.json() : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const aggregated = await readJson(admin.aggregated());
+  return aggregated?.content?.source?.type
+    || (await readJson(admin.sidekick()))?.contentSourceType;
 }
 
 /**

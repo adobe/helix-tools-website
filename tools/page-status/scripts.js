@@ -1,5 +1,5 @@
 import { registerToolReady } from '../../scripts/scripts.js';
-import getAdminClient, { getAdminClientForSite, isHelix6 } from '../../scripts/admin-compat.js';
+import getAdminClient, { getAdminClientForSite } from '../../scripts/admin-compat.js';
 import { decorateIcons } from '../../scripts/aem.js';
 import { initConfigField } from '../../utils/config/config.js';
 import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
@@ -551,18 +551,19 @@ let jobAdmin;
 let statusAdmin;
 
 /**
- * Resolves the admin client, backend and status options for a site.
+ * Resolves the admin client, status flow and status options for a site.
+ * Without a bulk status job, status comes from folder listings.
  * @param {string} org
  * @param {string} site
- * @returns {Promise<{admin: Object, h6: boolean, hosts: Object|null, sourceType: string}>}
+ * @returns {Promise<{admin: Object, browse: boolean, hosts: Object|null, sourceType: string}>}
  */
 async function resolveSite(org, site) {
-  const h6 = await isHelix6({ org, site });
   const admin = await getAdminClientForSite({ org, site });
+  const browse = typeof admin.status().update !== 'function';
   const hosts = await fetchHosts(org, site, admin);
-  const sourceType = hosts ? await fetchContentSourceType(admin, h6) : undefined;
+  const sourceType = hosts ? await fetchContentSourceType(admin) : undefined;
   return {
-    admin, h6, hosts, sourceType,
+    admin, browse, hosts, sourceType,
   };
 }
 
@@ -735,9 +736,9 @@ async function runFromParams(search) {
       let preview;
       try {
         setupJob(FORM, FORM.querySelector('button'));
-        const { h6, hosts, sourceType } = await resolveSite(org, site);
+        const { browse, hosts, sourceType } = await resolveSite(org, site);
         if (!hosts) return;
-        if (h6) {
+        if (browse) {
           const error = new Error();
           error.status = 'Job';
           throw error;
@@ -793,11 +794,11 @@ async function init() {
     try {
       setupJob(target, submitter);
       const {
-        admin: siteAdmin, h6, hosts, sourceType,
+        admin: siteAdmin, browse, hosts, sourceType,
       } = await resolveSite(org, site);
       if (!hosts) return;
       ({ preview } = hosts);
-      if (h6) {
+      if (browse) {
         removeJobParam();
         await runAndDisplayBrowse(siteAdmin, org, site, path, hosts, sourceType);
         return;

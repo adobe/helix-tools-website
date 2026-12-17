@@ -203,41 +203,48 @@ describe('classifySequenceStatus with unknown source', () => {
 });
 
 describe('fetchContentSourceType', () => {
-  const mockAdmin = (res) => {
+  const mockAdmin = (responses) => {
     const calls = [];
     const resource = (name) => (...args) => {
       assert.equal(args.length, 0);
       return {
         read: async () => {
           calls.push(name);
+          const res = responses[name];
           if (res instanceof Error) throw res;
           return res;
         },
       };
     };
-    return { calls, sidekick: resource('sidekick'), aggregated: resource('aggregated') };
+    return { calls, aggregated: resource('aggregated'), sidekick: resource('sidekick') };
   };
   const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+  const denied = { ok: false, status: 403 };
 
-  it('reads H5 sidekick config', async () => {
-    const admin = mockAdmin(ok({ contentSourceType: 'markup' }));
-    assert.equal(await fetchContentSourceType(admin, false), 'markup');
-    assert.deepEqual(admin.calls, ['sidekick']);
-  });
-
-  it('reads H6 aggregated config', async () => {
-    const admin = mockAdmin(ok({ content: { source: { type: 'sourcebus' } } }));
-    assert.equal(await fetchContentSourceType(admin, true), 'sourcebus');
+  it('reads the content source type from the aggregated config', async () => {
+    const admin = mockAdmin({ aggregated: ok({ content: { source: { type: 'sourcebus' } } }) });
+    assert.equal(await fetchContentSourceType(admin), 'sourcebus');
     assert.deepEqual(admin.calls, ['aggregated']);
   });
 
-  it('returns undefined on error response', async () => {
-    const admin = mockAdmin({ ok: false, status: 401 });
-    assert.equal(await fetchContentSourceType(admin, false), undefined);
+  it('falls back to the sidekick config when the aggregated config is denied', async () => {
+    const admin = mockAdmin({ aggregated: denied, sidekick: ok({ contentSourceType: 'markup' }) });
+    assert.equal(await fetchContentSourceType(admin), 'markup');
+    assert.deepEqual(admin.calls, ['aggregated', 'sidekick']);
   });
 
-  it('returns undefined when the request throws', async () => {
-    const admin = mockAdmin(new Error('boom'));
-    assert.equal(await fetchContentSourceType(admin, false), undefined);
+  it('falls back to the sidekick config when the aggregated config has no source type', async () => {
+    const admin = mockAdmin({ aggregated: ok({}), sidekick: ok({ contentSourceType: 'google' }) });
+    assert.equal(await fetchContentSourceType(admin), 'google');
+  });
+
+  it('returns undefined when both configs fail', async () => {
+    const admin = mockAdmin({ aggregated: denied, sidekick: new Error('boom') });
+    assert.equal(await fetchContentSourceType(admin), undefined);
+  });
+
+  it('returns undefined when both requests throw', async () => {
+    const admin = mockAdmin({ aggregated: new Error('boom'), sidekick: new Error('boom') });
+    assert.equal(await fetchContentSourceType(admin), undefined);
   });
 });
