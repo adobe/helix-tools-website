@@ -1,0 +1,124 @@
+/* the banner overlays the bottom of the page, so its arrival doesn't shift content */
+.banner-wrapper {
+  /* info (default): white on blue */
+  --banner-background: var(--blue-900);
+  --banner-color: #fff;
+  --banner-hover: var(--transparent-white-200);
+
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 100;
+  padding: var(--spacing-m) var(--horizontal-spacing);
+  background-color: var(--banner-background);
+  box-shadow: 0 -1px 6px 0 var(--transparent-black-300);
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* slide in from the bottom when it is shown */
+  @starting-style {
+    transform: translateY(100%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* warn: black on yellow */
+.banner-wrapper.banner-warn {
+  --banner-background: var(--yellow-300);
+  --banner-color: #000;
+  --banner-hover: var(--transparent-black-100);
+}
+
+/* error: white on red */
+.banner-wrapper.banner-error {
+  --banner-background: var(--red-900);
+}
+
+/* same content width as the header navigation */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-m);
+  max-width: 1200px;
+  margin: 0 auto;
+  color: var(--banner-color);
+  font-size: var(--body-size-m);
+}
+
+.banner .banner-content {
+  flex: 1;
+}
+
+/* an outline button in the banner's text color */
+.banner .banner-close.button.outline {
+  flex-shrink: 0;
+  border-color: var(--banner-color);
+  background-color: transparent;
+  color: var(--banner-color);
+}
+
+.banner .banner-close.button.outline:hover,
+.banner .banner-close.button.outline:focus {
+  border-color: var(--banner-color);
+  background-color: var(--banner-hover);
+  color: var(--banner-color);
+}
+
+.banner .banner-close.button.outline:focus-visible {
+  outline: 2px solid var(--banner-color);
+  outline-offset: 2px;
+}
+
+/* mobile: an X icon instead of the OK label, like the header's icon-only buttons */
+@media (width < 900px) {
+  .banner .banner-close.button.outline,
+  .banner .banner-close.button.outline:hover,
+  .banner .banner-close.button.outline:focus {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-color: transparent;
+    border-radius: 0;
+  }
+
+  .banner .banner-close .banner-close-label {
+    display: none;
+  }
+
+  .banner .banner-close::before,
+  .banner .banner-close::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 20px;
+    height: 2px;
+    border-radius: 2px;
+    background-color: currentcolor;
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+
+  .banner .banner-close::after {
+    transform: translate(-50%, -50%) rotate(-45deg);
+  }
+}
+
+.banner a:any-link {
+  color: var(--banner-color);
+  text-decoration: underline;
+}
+
+.banner p {
+  margin-top: 0.25em;
+  margin-bottom: 0.25em;
+}
+
+.banner .default-content-wrapper > :first-child {
+  margin-top: 0;
+}
+
+.banner .default-content-wrapper > :last-child {
+  margin-bottom: 0;
+}

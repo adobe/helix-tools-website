@@ -560,7 +560,7 @@ async function resolveSite(org, site) {
   const h6 = await isHelix6({ org, site });
   const admin = await getAdminClientForSite({ org, site });
   const hosts = await fetchHosts(org, site, admin);
-  const sourceType = hosts ? await fetchContentSourceType(admin, org, site, h6) : undefined;
+  const sourceType = hosts ? await fetchContentSourceType(admin, h6) : undefined;
   return {
     admin, h6, hosts, sourceType,
   };

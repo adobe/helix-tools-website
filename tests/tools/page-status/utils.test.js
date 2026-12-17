@@ -205,38 +205,39 @@ describe('classifySequenceStatus with unknown source', () => {
 describe('fetchContentSourceType', () => {
   const mockAdmin = (res) => {
     const calls = [];
-    return {
-      calls,
-      sidekick: (coords) => ({
-        get: async (path) => {
-          calls.push({ coords, path });
+    const resource = (name) => (...args) => {
+      assert.equal(args.length, 0);
+      return {
+        read: async () => {
+          calls.push(name);
           if (res instanceof Error) throw res;
           return res;
         },
-      }),
+      };
     };
+    return { calls, sidekick: resource('sidekick'), aggregated: resource('aggregated') };
   };
   const ok = (body) => ({ ok: true, status: 200, json: async () => body });
 
-  it('reads H5 sidekick config.json', async () => {
+  it('reads H5 sidekick config', async () => {
     const admin = mockAdmin(ok({ contentSourceType: 'markup' }));
-    assert.equal(await fetchContentSourceType(admin, 'o', 's', false), 'markup');
-    assert.deepEqual(admin.calls, [{ coords: { org: 'o', site: 's' }, path: 'config.json' }]);
+    assert.equal(await fetchContentSourceType(admin, false), 'markup');
+    assert.deepEqual(admin.calls, ['sidekick']);
   });
 
-  it('reads H6 sidekick root', async () => {
-    const admin = mockAdmin(ok({ contentSourceType: 'sourcebus' }));
-    assert.equal(await fetchContentSourceType(admin, 'o', 's', true), 'sourcebus');
-    assert.equal(admin.calls[0].path, '');
+  it('reads H6 aggregated config', async () => {
+    const admin = mockAdmin(ok({ content: { source: { type: 'sourcebus' } } }));
+    assert.equal(await fetchContentSourceType(admin, true), 'sourcebus');
+    assert.deepEqual(admin.calls, ['aggregated']);
   });
 
   it('returns undefined on error response', async () => {
     const admin = mockAdmin({ ok: false, status: 401 });
-    assert.equal(await fetchContentSourceType(admin, 'o', 's', false), undefined);
+    assert.equal(await fetchContentSourceType(admin, false), undefined);
   });
 
   it('returns undefined when the request throws', async () => {
     const admin = mockAdmin(new Error('boom'));
-    assert.equal(await fetchContentSourceType(admin, 'o', 's', false), undefined);
+    assert.equal(await fetchContentSourceType(admin, false), undefined);
   });
 });

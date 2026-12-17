@@ -18,6 +18,18 @@ npm i
 npm run lint
 ```
 
+## JavaScript contract checking
+
+```sh
+npm run typecheck
+```
+
+TypeScript checks selected shared JavaScript APIs through JSDoc to catch contract
+mistakes during development. This is not a TypeScript migration or build step:
+the site still runs `.js` directly, with no generated application code.
+See [TESTING.md](TESTING.md#incremental-javascript-type-checking) for the purpose,
+current coverage, and how to extend the checks.
+
 ## Local development
 
 1. Create a new repository based on the `aem-boilerplate` template and add a mountpoint in the `fstab.yaml`

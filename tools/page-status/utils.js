@@ -6,13 +6,13 @@ import { executeAdminRequest } from '../../utils/admin-request.js';
  * Returns null if the user cancels login; throws on invalid config.
  * @param {string} org
  * @param {string} site
- * @param {Object} [client] - Admin client; defaults to the global one.
+ * @param {Object} [client] - Site-bound admin client; defaults to the global one.
  * @returns {Promise<{live: string, preview: string}|null>}
  */
 export async function fetchHosts(org, site, client) {
-  const admin = client || await getAdminClient();
+  const status = client ? client.status() : (await getAdminClient()).status({ org, site });
   const res = await executeAdminRequest(
-    () => admin.status({ org, site }).get('/index'),
+    () => status.get('/index'),
     { org, site },
   );
   if (!res) return null;
@@ -53,19 +53,18 @@ export function validatePath(path) {
 }
 
 /**
- * Fetches the site's content source type from its sidekick config.
- * @param {Object} admin - Admin client for the site.
- * @param {string} org
- * @param {string} site
+ * Fetches the site's content source type: the sidekick config on H5,
+ * the aggregated site config on H6.
+ * @param {Object} admin - Site-bound admin client.
  * @param {boolean} h6 - Site runs on the Helix 6 API.
  * @returns {Promise<string|undefined>}
  */
-export async function fetchContentSourceType(admin, org, site, h6) {
+export async function fetchContentSourceType(admin, h6) {
   try {
-    const res = await admin.sidekick({ org, site }).get(h6 ? '' : 'config.json');
+    const res = await (h6 ? admin.aggregated() : admin.sidekick()).read();
     if (!res.ok) return undefined;
-    const { contentSourceType } = await res.json();
-    return contentSourceType;
+    const json = await res.json();
+    return h6 ? json.content?.source?.type : json.contentSourceType;
   } catch {
     return undefined;
   }
