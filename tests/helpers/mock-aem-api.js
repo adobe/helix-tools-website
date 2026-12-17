@@ -64,6 +64,24 @@ function newUserValidator() {
   return validators.get('new-user');
 }
 
+// SPEC GAP: the spec fixes the `code` source type to the constant "github". H6 accepts other
+// source types such as "byogit".
+function codeValidator(node) {
+  if (!validators.has('code')) {
+    const code = deref(node);
+    const source = deref(code.properties.source);
+    validators.set('code', ajv.compile({
+      ...code,
+      properties: {
+        ...code.properties,
+        source: { ...source, properties: { ...source.properties, type: { type: 'string' } } },
+      },
+      components: { schemas: SCHEMAS },
+    }));
+  }
+  return validators.get('code');
+}
+
 // The suffix (`.json`, `.txt`) is stripped as the H5 client does; the spec does not say
 // whether H6 accepts it.
 function configSegments(path) {
@@ -91,8 +109,15 @@ function checkConfigPath(template, path, method, body) {
   }
   if (!WRITE_METHODS.includes(method) || body === undefined) return null;
   const isNewUser = parent === 'org' && label === 'users' && !Array.isArray(body);
-  const validate = isNewUser ? newUserValidator() : validatorFor(parent, segments, node);
-  if (validate(body)) return null;
+  const isCode = parent === 'site' && label === 'code';
+  let validate = validatorFor(parent, segments, node);
+  if (isNewUser) validate = newUserValidator();
+  if (isCode) validate = codeValidator(node);
+  // SPEC GAP: the spec only defines `POST secrets.json`. Creating a named secret by POSTing
+  // `{ value }` to `secrets/{id}` is undocumented but verified to work on api.aem.live.
+  const isSecretValue = segments[0] === 'secrets' && segments.length === 2
+    && typeof body?.value === 'string' && Object.keys(body).length === 1;
+  if (isSecretValue || validate(body)) return null;
   return { status: 400, reason: `body does not match ${label}: ${ajv.errorsText(validate.errors)}` };
 }
 
@@ -107,7 +132,34 @@ function compile(template) {
   return { names, regex: new RegExp(`^${source}$`) };
 }
 
-const ROUTES = Object.entries(SPEC.paths).map(([template, ops]) => ({
+// SPEC GAP: The published spec may omit the generic `config/{path}` routes and list only some
+// config objects as explicit paths, yet H6 serves every config object of the org/site schema at
+// `config/{object}`. Synthesize the generic routes so those calls resolve; checkConfigPath
+// still rejects anything that is not a schema property. Explicit spec paths win by specificity.
+const GENERIC_CONFIG_OPS = {
+  '/{org}/config/{path}': {
+    get: { operationId: 'getConfigOrgSub' },
+    post: { operationId: 'updateConfigOrgSub' },
+    delete: { operationId: 'deleteConfigOrgSub' },
+  },
+  '/{org}/sites/{site}/config/{path}': {
+    get: { operationId: 'getConfigSiteSub' },
+    post: { operationId: 'updateConfigSiteSub' },
+    delete: { operationId: 'deleteConfigSiteSub' },
+  },
+};
+// Per-object spec paths (users, secrets, ...) are dropped in favour of the generic routes so
+// every config object is handled and schema-validated the same way, documented or not.
+// Exceptions: robots.txt, and apiKeys.json (its POST takes a creation config, not stored shape).
+const CONFIG_OBJECT_PATH = /^\/\{org\}(\/sites\/\{site\})?\/config\/(?!robots\.txt$|apiKeys\.json$)/;
+const ALL_PATHS = {
+  ...Object.fromEntries(Object.entries(GENERIC_CONFIG_OPS)
+    .filter(([template]) => !SPEC.paths[template])),
+  ...Object.fromEntries(Object.entries(SPEC.paths)
+    .filter(([template]) => !CONFIG_OBJECT_PATH.test(template) || template.endsWith('{path}'))),
+};
+
+const ROUTES = Object.entries(ALL_PATHS).map(([template, ops]) => ({
   template,
   ...compile(template),
   literalLength: template.replace(/\{\w+\}/g, '').length,
@@ -148,11 +200,13 @@ function readBody(init) {
  * - Unmatched path -> 404, wrong method -> 405; both are recorded in `violations`.
  * - Every response is declared per test with `respond()`. A routed operation with no declared
  *   response returns 501 and is recorded in `violations`; nothing is generated from the spec.
- * - Config sub-routes (`.../config/{path}`): the first `{path}` segment must be a property of the
+ * - Config sub-routes (`.../config/{path}`): synthesized for org and site when the spec lacks them.
+ *   The first `{path}` segment must be a property of the
  *   org/site/profile config schema, nested segments must resolve through it, and write bodies are
  *   validated against that property's schema. Failures are recorded in `violations` (404/400).
  *   SPEC GAP rules (behavior the spec does not describe): a single user POSTed to org `users` is
- *   validated without `id` (assigned server-side), and `users/{id}` addresses one org user.
+ *   validated without `id` (assigned server-side), `users/{id}` addresses one org user, and the
+ *   site `code` source type may be any string, not only "github".
  * - Other request and response bodies are NOT schema-validated.
  *
  * @example

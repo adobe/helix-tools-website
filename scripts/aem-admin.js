@@ -104,11 +104,24 @@ function createAdmin(defaults = {}) {
     }
   }
 
+  // The published H6 access schema has no admin.requireAuth (H5-only field), so drop it.
+  function stripUnsupported(url, body) {
+    if (typeof body !== 'string' || !/\/access\.json$/.test(url.split('?')[0])) return body;
+    try {
+      const parsed = JSON.parse(body);
+      if (!parsed?.admin || !('requireAuth' in parsed.admin)) return body;
+      const { requireAuth, ...admin } = parsed.admin;
+      return JSON.stringify({ ...parsed, admin });
+    } catch {
+      return body;
+    }
+  }
+
   function bindConfig(url) {
     const write = (method, body, opts) => {
       const init = { method, url, params: opts?.params };
       if (body !== undefined && body !== null) {
-        init.body = body;
+        init.body = stripUnsupported(url, body);
         init.contentType = deriveContentType(url);
       }
       return request(init);
@@ -200,6 +213,8 @@ function createAdmin(defaults = {}) {
   // H6 serves jobs under the plural `jobs` segment: /{org}/sites/{site}/jobs
   function job(coords) { return bindOperation(opBase('jobs', coords), ['get', 'remove']); }
   function psi(coords) { return bindOperation(opBase('psi', coords), ['get']); }
+  // Org-level list of sites: /{org}/sites
+  function sites({ org }) { return bindOperation(`${ADMIN_BASE}/${org}/sites`, ['get']); }
   function snapshot(coords) { return bindOperation(opBase('snapshot', coords), ['get', 'update', 'remove']); }
 
   /**
@@ -322,6 +337,7 @@ function createAdmin(defaults = {}) {
     sitemap,
     job,
     psi,
+    sites,
     snapshot,
     sidekick,
     medialog,

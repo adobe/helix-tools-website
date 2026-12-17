@@ -1,4 +1,4 @@
-import { PSI_STORAGE_KEY, FAVORITES_STORAGE_KEY } from './constants.js';
+import { FAVORITES_STORAGE_KEY } from './constants.js';
 
 // Re-export shared utilities from card-ui
 export { loadIcon, icon, showToast } from '../../../utils/card-ui/card-ui.js';
@@ -58,38 +58,10 @@ export const getContentSourceType = (contentUrl, contentSourceType, isLoading = 
   return { type: 'unknown', label: '?' };
 };
 
-export const getPsiScores = () => {
-  try {
-    return JSON.parse(localStorage.getItem(PSI_STORAGE_KEY)) || {};
-  } catch (e) {
-    return {};
-  }
-};
-
-export const savePsiScores = (scores) => {
-  localStorage.setItem(PSI_STORAGE_KEY, JSON.stringify(scores));
-};
-
 export const formatDate = (isoString) => {
   if (!isoString) return '';
   const date = new Date(isoString);
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-};
-
-export const formatTimestamp = (ts) => {
-  const date = new Date(ts);
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-};
-
-export const getScoreClass = (score) => {
-  if (score >= 90) return 'good';
-  if (score >= 50) return 'average';
-  return 'poor';
 };
 
 export const isExpired = (expirationDate) => {

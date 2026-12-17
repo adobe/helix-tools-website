@@ -2,7 +2,7 @@ import { registerToolReady } from '../../scripts/scripts.js';
 import { initConfigField } from '../../utils/config/config.js';
 import { logResponse } from '../../blocks/console/console.js';
 import { VIEW_STORAGE_KEY } from './helpers/constants.js';
-import getAdminClient from '../../scripts/admin-compat.js';
+import { getAdminClientForOrg, getAdminClientForSite } from '../../scripts/admin-compat.js';
 import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
 import {
   loadIcon,
@@ -14,8 +14,6 @@ import {
 } from './helpers/utils.js';
 import { openAddSiteModal } from './helpers/modals.js';
 import createSiteCard from './helpers/site-card.js';
-
-let admin;
 
 const org = document.getElementById('org');
 const site = document.getElementById('site');
@@ -116,12 +114,14 @@ const applyDetailsToCard = (card, details) => {
   }
 };
 
+const readSiteConfig = async (orgValue, siteName) => {
+  const client = await getAdminClientForSite({ org: orgValue, site: siteName });
+  return executeAdminRequest(() => client.config().read(), client);
+};
+
 const populateCardDetails = async (card, orgValue) => {
   const siteName = card.dataset.site;
-  const detailsResult = await executeAdminRequest(
-    () => admin.config({ org: orgValue, site: siteName }).read(),
-    { org: orgValue, site: siteName },
-  );
+  const detailsResult = await readSiteConfig(orgValue, siteName);
   const details = detailsResult?.ok ? await detailsResult.json() : null;
   if (!details) return;
   applyDetailsToCard(card, details);
@@ -203,7 +203,10 @@ const displaySites = (sites, { limitedAccess = false } = {}) => {
   detailsObserver = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
       if (entry.isIntersecting) {
-        populateCardDetails(entry.target, org.value);
+        const { site: cardSite } = entry.target.dataset;
+        populateCardDetails(entry.target, org.value).catch((err) => {
+          logFn(0, ['GET', `config for ${cardSite}`, err.message]);
+        });
         detailsObserver.unobserve(entry.target);
       }
     });
@@ -245,8 +248,9 @@ const displaySitesForOrg = async (orgValue) => {
   hideSiteNotFoundHint();
 
   const selectedSite = new URLSearchParams(window.location.search).get('site');
+  const orgClient = await getAdminClientForOrg({ org: orgValue });
   const sitesResult = await executeAdminRequest(
-    () => admin.config({ org: orgValue }).select('sites.json').read(),
+    () => orgClient.sites().get(),
     { org: orgValue, site: selectedSite, policy: AuthMode.PREFLIGHT_AND_RETRY },
   );
   if (sitesResult) {
@@ -259,10 +263,7 @@ const displaySitesForOrg = async (orgValue) => {
   if (status === 200 && sites) {
     displaySites(sites);
   } else if (status === 403 && selectedSite) {
-    const siteResult = await executeAdminRequest(
-      () => admin.config({ org: orgValue, site: selectedSite }).read(),
-      { org: orgValue, site: selectedSite },
-    );
+    const siteResult = await readSiteConfig(orgValue, selectedSite).catch(() => ({ status: 404 }));
     if (siteResult?.ok) {
       const details = await siteResult.json();
       displaySites([{ name: selectedSite, details }], { limitedAccess: true });
@@ -320,10 +321,9 @@ window.addEventListener('sites-refresh', (e) => {
 });
 
 const initSiteAdmin = async () => {
-  admin = await getAdminClient();
   const neededIcons = [
     'code', 'document', 'edit', 'copy', 'external', 'trash', 'key',
-    'check', 'more-vertical', 'shield', 'lock', 'activity',
+    'check', 'more-vertical', 'shield', 'lock',
     'user', 'search', 'grid', 'list', 'star',
   ];
   await Promise.all(neededIcons.map(loadIcon));
