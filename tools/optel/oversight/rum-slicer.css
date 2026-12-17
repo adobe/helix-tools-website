@@ -32,7 +32,7 @@
   --gray-500: #8f8f8f;
   --gray-600: #717171;
   --gray-700: #505050;
-  --ai-claude-orange-rgb: 217, 119, 87;
+  --ai-claude-orange-rgb: 217 119 87;
   --ai-claude-orange: rgb(var(--ai-claude-orange-rgb));
 }
 

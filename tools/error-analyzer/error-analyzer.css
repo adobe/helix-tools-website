@@ -396,10 +396,6 @@
               }
             }
 
-            &:disabled {
-              display: none;
-            }
-
             &:hover:not(:disabled) {
               background-color: light-dark(var(--gray-100), var(--gray-700));
               border-color: light-dark(var(--gray-400), var(--gray-500));
@@ -418,6 +414,10 @@
               border-color: var(--green-500);
               color: light-dark(var(--green-900), var(--green-400));
             }
+          }
+
+          button:disabled {
+            display: none;
           }
         }
 
