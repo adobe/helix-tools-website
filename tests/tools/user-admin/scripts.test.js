@@ -97,19 +97,36 @@ describe('user-admin:user-admin.js', () => {
 
   const submit = () => document.getElementById('admin-form')
     .dispatchEvent(new window.Event('submit', { cancelable: true }));
+  const settled = () => !document.querySelector('#users-container .loading')
+    && document.querySelector('#users-container .user-card, #users-container .error');
   const load = async () => {
     submit();
-    await waitFor(() => document.querySelector('.user-card, .error'));
+    await waitFor(settled);
   };
   const cards = () => [...document.querySelectorAll('.user-card:not(.read-only)')].map((c) => c.dataset.email);
   const writes = () => api.calls
     .filter(({ method }) => method !== 'GET')
     .map(({ method, pathname, body }) => [method, pathname, body]);
+  const finishReload = async (dialog, button) => {
+    await waitFor(() => !dialog.isConnected || !button.disabled);
+    await waitFor(settled);
+  };
   const saveModal = async () => {
+    const dialog = document.querySelector('dialog');
+    const button = dialog.querySelector('.save-btn');
     const count = api.calls.length;
     document.getElementById('user-admin-modal-form')
       .dispatchEvent(new window.Event('submit', { cancelable: true }));
     await waitFor(() => api.calls.length > count);
+    await finishReload(dialog, button);
+  };
+  const deleteUser = async () => {
+    const dialog = document.querySelector('dialog');
+    const button = dialog.querySelector('.delete-btn');
+    const count = api.calls.length;
+    button.click();
+    await waitFor(() => api.calls.length > count);
+    await finishReload(dialog, button);
   };
   const pick = (role) => document.querySelector(`dialog .roles-field input[value="${role}"]`).click();
 
@@ -192,9 +209,7 @@ describe('user-admin:user-admin.js', () => {
     document.querySelectorAll('dialog').forEach((dialog) => dialog.remove());
     document.querySelector('.user-card .edit-btn').click();
     global.prompt = () => 'a@example.com';
-    const count = api.calls.length;
-    document.querySelector('dialog .delete-btn').click();
-    await waitFor(() => api.calls.length > count);
+    await deleteUser();
 
     assert.deepEqual(writes(), [
       ['POST', '/myorg/config/users/u1.json', { email: 'a@example.com', roles: ['publish'], id: 'u1' }],
@@ -204,6 +219,7 @@ describe('user-admin:user-admin.js', () => {
 
   it('keeps writing to the loaded org after the form inputs change', async () => {
     api.respond('getConfigOrg', { status: 200, body: ORG_USERS });
+    api.respond('getConfigSiteSub', { status: 200, body: SITE_ACCESS });
     api.respond('updateConfigOrgSub', { status: 200, body: {} });
     await load();
 
@@ -314,9 +330,7 @@ describe('user-admin:user-admin.js', () => {
 
     document.querySelector('.user-card .edit-btn').click();
     global.prompt = () => 'a@example.com';
-    const count = api.calls.length;
-    document.querySelector('dialog .delete-btn').click();
-    await waitFor(() => api.calls.length > count);
+    await deleteUser();
 
     const [[method, pathname, body]] = writes();
     assert.equal(method, 'POST');
