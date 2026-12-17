@@ -147,6 +147,8 @@ export const saveSiteAndRefresh = async (
 
     if (success && byogit) {
       const codeConfig = {
+        owner: byogit.owner,
+        repo: byogit.repo,
         source: {
           type: 'byogit',
           url: 'https://cm-repo.adobe.io/api',

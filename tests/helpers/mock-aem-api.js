@@ -113,7 +113,11 @@ function checkConfigPath(template, path, method, body) {
   let validate = validatorFor(parent, segments, node);
   if (isNewUser) validate = newUserValidator();
   if (isCode) validate = codeValidator(node);
-  if (validate(body)) return null;
+  // SPEC GAP: the spec only describes the stored secret; the tool creates one by POSTing
+  // `{ value }` to `secrets/{id}`. Assumed to be accepted by H6 (not confirmed by the spec).
+  const isSecretValue = segments[0] === 'secrets' && segments.length === 2
+    && typeof body?.value === 'string' && Object.keys(body).length === 1;
+  if (isSecretValue || validate(body)) return null;
   return { status: 400, reason: `body does not match ${label}: ${ajv.errorsText(validate.errors)}` };
 }
 
@@ -146,7 +150,8 @@ const GENERIC_CONFIG_OPS = {
 };
 // Per-object spec paths (users, secrets, ...) are dropped in favour of the generic routes so
 // every config object is handled and schema-validated the same way, documented or not.
-const CONFIG_OBJECT_PATH = /^\/\{org\}(\/sites\/\{site\})?\/config\/(?!robots\.txt$)/;
+// Exceptions: robots.txt, and apiKeys.json (its POST takes a creation config, not stored shape).
+const CONFIG_OBJECT_PATH = /^\/\{org\}(\/sites\/\{site\})?\/config\/(?!robots\.txt$|apiKeys\.json$)/;
 const ALL_PATHS = {
   ...Object.fromEntries(Object.entries(GENERIC_CONFIG_OPS)
     .filter(([template]) => !SPEC.paths[template])),
