@@ -8,9 +8,9 @@ const EXCLUDED = ['/.helix/', '/.snapshots/', '/.trash/', '/.da/'];
  * @returns {string}
  */
 export function contentToWebPath(path) {
-  if (path.endsWith('/index.md')) return path.slice(0, -'index.md'.length);
-  if (path.endsWith('.md')) return path.slice(0, -'.md'.length);
-  return path;
+  const match = path.match(/^(.*?)(\/index)?\.(md|html)$/);
+  if (!match) return path;
+  return match[2] ? `${match[1]}/` : match[1];
 }
 
 /**

@@ -36,6 +36,9 @@ describe('contentToWebPath', () => {
   it('maps index.md to folder', () => assert.equal(contentToWebPath('/a/index.md'), '/a/'));
   it('maps root index.md to /', () => assert.equal(contentToWebPath('/index.md'), '/'));
   it('strips .md', () => assert.equal(contentToWebPath('/a/b.md'), '/a/b'));
+  it('maps index.html to folder', () => assert.equal(contentToWebPath('/a/index.html'), '/a/'));
+  it('strips .html', () => assert.equal(contentToWebPath('/a/b.html'), '/a/b'));
+  it('keeps a name ending in index', () => assert.equal(contentToWebPath('/a/myindex.md'), '/a/myindex'));
   it('keeps other extensions', () => assert.equal(contentToWebPath('/a/b.json'), '/a/b.json'));
 });
 
@@ -127,6 +130,28 @@ describe('collectResources', () => {
       { path: '/doc.pdf', previewLastModified: T2, sourceLastModified: T1 },
     ]);
     assert.ok(admin.calls.every((c) => !c.path.includes('/preview') || c.limit === 1000));
+  });
+
+  it('merges the documented .html browse paths with source paths', async () => {
+    const admin = mockAdmin({
+      '/o/sites/s/preview/en/2021/': json(200, {
+        children: [child('preview', '/en/2021/blog.html', T2), child('preview', '/en/2021/index.html', T2)],
+      }),
+      '/o/sites/s/live/en/2021/': json(200, { children: [child('live', '/en/2021/blog.html', T3)] }),
+      '/o/sites/s/source/en/2021/': json(200, [
+        { name: 'blog.html', 'last-modified': T1 },
+        { name: 'index.html', 'last-modified': T1 },
+      ]),
+    });
+    const { resources } = await collectResources(admin, {
+      org: 'o', site: 's', folder: '/en/2021/', source: true,
+    });
+    assert.deepEqual(resources, [
+      { path: '/en/2021/', previewLastModified: T2, sourceLastModified: T1 },
+      {
+        path: '/en/2021/blog', previewLastModified: T2, publishLastModified: T3, sourceLastModified: T1,
+      },
+    ]);
   });
 
   it('skips the source bus when not requested', async () => {

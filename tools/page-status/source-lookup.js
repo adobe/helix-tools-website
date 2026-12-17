@@ -17,7 +17,8 @@ function statusError(status) {
  * @returns {Promise<{lastModified: string}|{missing: true}>}
  */
 export async function lookupSource(admin, org, site, path) {
-  const res = await admin.raw('GET', `/${org}/sites/${site}/status${path}`, null, {
+  const target = path.endsWith('/') ? `${path}index` : path;
+  const res = await admin.raw('GET', `/${org}/sites/${site}/status${target}`, null, {
     params: { editUrl: 'auto' },
   });
   if (!res.ok) throw statusError(res.status);

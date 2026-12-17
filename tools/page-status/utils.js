@@ -53,8 +53,8 @@ export function validatePath(path) {
 }
 
 /**
- * Fetches the site's content source type from its aggregated config, or from
- * its sidekick config when the aggregated config cannot be read.
+ * Fetches the site's content source type from its sidekick config, or from
+ * its aggregated config when the sidekick config does not name it.
  * @param {Object} admin - Site-bound admin client.
  * @returns {Promise<string|undefined>}
  */
@@ -67,9 +67,9 @@ export async function fetchContentSourceType(admin) {
       return undefined;
     }
   };
-  const aggregated = await readJson(admin.aggregated());
-  return aggregated?.content?.source?.type
-    || (await readJson(admin.sidekick()))?.contentSourceType;
+  const sidekick = await readJson(admin.sidekick());
+  return sidekick?.contentSourceType
+    || (await readJson(admin.aggregated()))?.content?.source?.type;
 }
 
 /**

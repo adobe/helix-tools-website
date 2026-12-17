@@ -842,6 +842,9 @@ async function init() {
           const textContent = cols[j].querySelector('a').textContent;
           const date = new Date(textContent);
           csvrow.push(date.toString());
+        } else if (cols[j].querySelector('.check-source')
+          || (j === SOURCE_CELL && rows[i].dataset.source === 'checking')) {
+          csvrow.push('Unknown');
         } else {
           // eslint-disable-next-line prefer-destructuring
           const textContent = cols[j].textContent;

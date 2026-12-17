@@ -24,9 +24,11 @@ describe('lookupSource', () => {
     const admin = mockAdmin(() => res(200, { edit: { status: 200, lastModified: 'T' } }));
     await lookupSource(admin, 'o', 's', '/');
     await lookupSource(admin, 'o', 's', '/blog/post');
+    await lookupSource(admin, 'o', 's', '/blog/');
     assert.deepEqual(admin.calls, [
-      { method: 'GET', path: '/o/sites/s/status/', params: { editUrl: 'auto' } },
+      { method: 'GET', path: '/o/sites/s/status/index', params: { editUrl: 'auto' } },
       { method: 'GET', path: '/o/sites/s/status/blog/post', params: { editUrl: 'auto' } },
+      { method: 'GET', path: '/o/sites/s/status/blog/index', params: { editUrl: 'auto' } },
     ]);
   });
 
