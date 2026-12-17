@@ -324,7 +324,7 @@ const initSiteAdmin = async () => {
   const neededIcons = [
     'code', 'document', 'edit', 'copy', 'external', 'trash', 'key',
     'check', 'more-vertical', 'shield', 'lock', 'activity',
-    'user', 'search', 'grid', 'list', 'star',
+    'user', 'search', 'grid', 'list', 'star', 'webhook',
   ];
   await Promise.all(neededIcons.map(loadIcon));
   await initConfigField();

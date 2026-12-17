@@ -12,6 +12,7 @@ import {
   openAuthModal,
   openSecretModal,
   openApiKeyModal,
+  openWebhookModal,
   openAddSiteModal,
   openDeleteSiteModal,
 } from './modals.js';
@@ -60,6 +61,7 @@ export default function createSiteCard(site, orgValue, options = {}) {
           <button type="button" class="menu-item" data-action="auth">${icon('shield')}<span>Authentication</span></button>
           <button type="button" class="menu-item" data-action="secret">${icon('lock')}<span>Manage Secrets</span></button>
           <button type="button" class="menu-item" data-action="apikey">${icon('key')}<span>Manage API Keys</span></button>
+          <button type="button" class="menu-item" data-action="webhooks">${icon('webhook')}<span>Manage Webhooks</span></button>
           <div class="menu-divider"></div>
           <button type="button" class="menu-item danger" data-action="delete">${icon('trash')}<span>Delete Site</span></button>
         </div>
@@ -195,6 +197,7 @@ export default function createSiteCard(site, orgValue, options = {}) {
     auth: () => openAuthModal(site.name, orgValue),
     secret: () => openSecretModal(site.name, orgValue),
     apikey: () => openApiKeyModal(site.name, orgValue),
+    webhooks: () => openWebhookModal(site.name, orgValue),
     delete: () => openDeleteSiteModal(orgValue, site.name, card),
   };
 

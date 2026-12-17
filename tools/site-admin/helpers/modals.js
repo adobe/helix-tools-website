@@ -8,6 +8,9 @@ import {
   getAccessScope, getAccessSecretIds, buildAccess, addAccessSecretId, removeAccessSecretId,
   validateSecretName,
 } from './utils.js';
+import {
+  MAX_WEBHOOKS, validateWebhookUrl, buildWebhookBody, normalizeWebhooks, canAddWebhook,
+} from './webhooks.js';
 
 const fetchSiteSecrets = async (admin, org, site) => {
   const resp = await executeAdminRequest(
@@ -1318,5 +1321,211 @@ export const openAddSiteModal = async (
     }
   });
 
+  showModal();
+};
+
+const fetchSiteWebhooks = async (admin, org, site) => {
+  const resp = await executeAdminRequest(
+    () => admin.config({ org, site }).select('webhooks.json').read(),
+    { org, site },
+  );
+  if (resp?.ok) return { webhooks: normalizeWebhooks(await resp.json()) };
+  if (resp?.status === 404) return { webhooks: [] };
+  return resp ? { error: `HTTP ${resp.status}${resp.headers?.get?.('x-error') ? `: ${resp.headers.get('x-error')}` : ''}` } : null;
+};
+
+export const openWebhookModal = async (siteName, orgValue) => {
+  const { dialog, container, showModal } = await setupModal('manage-modal webhook-modal', `
+    <div class="site-modal-header">
+      <h2>Manage Webhooks</h2>
+      <p class="site-name">${escapeHtml(siteName)}</p>
+    </div>
+    <p class="field-hint manage-intro">A site can have up to ${MAX_WEBHOOKS} webhooks. Each is invoked with its secret when content changes.</p>
+    <div class="existing-items">
+      <h4>Current Webhooks</h4>
+      <div class="items-list loading">Loading...</div>
+    </div>
+    <div class="add-new-section">
+      <h4 class="webhook-form-title">Add Webhook</h4>
+      <div class="create-form">
+        <div class="form-field">
+          <label for="webhook-url">URL</label>
+          <input type="url" id="webhook-url" placeholder="https://example.com/hook" />
+          <p class="field-error webhook-url-error"></p>
+        </div>
+        <div class="form-field">
+          <label for="webhook-secret">Secret (optional)</label>
+          <select id="webhook-secret"><option value="">None</option></select>
+          <p class="field-hint">Secrets are managed in Manage Secrets.</p>
+        </div>
+      </div>
+      <p class="field-hint webhook-limit-hint" hidden>Maximum of ${MAX_WEBHOOKS} webhooks reached. Delete one to add another.</p>
+      <div class="section-actions">
+        <button type="button" class="button outline cancel-btn">Close</button>
+        <button type="button" class="button outline reset-btn" hidden>Cancel Edit</button>
+        <button type="button" class="button save-btn">Add Webhook</button>
+      </div>
+    </div>
+  `);
+
+  const coords = { org: orgValue, site: siteName };
+  const admin = await getAdminClient();
+  const itemsList = container.querySelector('.items-list');
+  const urlInput = container.querySelector('#webhook-url');
+  const urlError = container.querySelector('.webhook-url-error');
+  const secretSelect = container.querySelector('#webhook-secret');
+  const saveBtn = container.querySelector('.save-btn');
+  const resetBtn = container.querySelector('.reset-btn');
+  const limitHint = container.querySelector('.webhook-limit-hint');
+  const formTitle = container.querySelector('.webhook-form-title');
+  let webhooks = [];
+  let secrets = [];
+  let editing = null;
+
+  const syncForm = () => {
+    const ids = secrets.map((s) => s.id);
+    if (editing?.secretId && !ids.includes(editing.secretId)) ids.push(editing.secretId);
+    secretSelect.innerHTML = `<option value="">None</option>${ids.map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`).join('')}`;
+    secretSelect.value = editing?.secretId || '';
+    urlInput.value = editing?.url || '';
+    urlError.classList.remove('visible');
+    formTitle.textContent = editing ? 'Edit Webhook' : 'Add Webhook';
+    saveBtn.textContent = editing ? 'Save Webhook' : 'Add Webhook';
+    resetBtn.hidden = !editing;
+    const full = !editing && !canAddWebhook(webhooks.length);
+    saveBtn.disabled = full;
+    urlInput.disabled = full;
+    secretSelect.disabled = full;
+    limitHint.hidden = !full;
+  };
+
+  const render = () => {
+    itemsList.classList.remove('loading');
+    if (!webhooks.length) {
+      itemsList.innerHTML = '<p class="empty-state">No webhooks configured</p>';
+      return;
+    }
+    const secretIds = secrets.map((s) => s.id);
+    itemsList.innerHTML = webhooks.map((w) => {
+      let secretLabel = '';
+      if (w.secretId) {
+        const missing = !secretIds.includes(w.secretId);
+        secretLabel = `<span class="item-dates">Secret: ${escapeHtml(w.secretId)}${missing ? ' (missing)' : ''}</span>`;
+      }
+      return `
+      <div class="item-row" data-id="${escapeHtml(w.id)}">
+        <div class="item-info">
+          <span class="item-icon">${icon('redirect')}</span>
+          <span class="item-id">${escapeHtml(w.url)}</span>
+          ${secretLabel}
+        </div>
+        <div class="item-actions">
+          <button type="button" class="icon-btn edit-btn" title="Edit" aria-label="Edit webhook">${icon('edit')}</button>
+          <button type="button" class="icon-btn delete-btn" title="Delete" aria-label="Delete webhook">${icon('trash')}</button>
+        </div>
+      </div>`;
+    }).join('');
+  };
+
+  const refresh = () => {
+    render();
+    syncForm();
+  };
+
+  const load = async () => {
+    const [result, secretList] = await Promise.all([
+      fetchSiteWebhooks(admin, orgValue, siteName),
+      fetchSiteSecrets(admin, orgValue, siteName),
+    ]);
+    secrets = secretList || [];
+    if (!result || result.error) {
+      itemsList.classList.remove('loading');
+      itemsList.innerHTML = `<p class="empty-state">Failed to load webhooks${result?.error ? ` (${escapeHtml(result.error)})` : ''}</p>`;
+      return;
+    }
+    webhooks = result.webhooks;
+    refresh();
+  };
+
+  itemsList.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button');
+    const row = btn?.closest('.item-row');
+    const webhook = webhooks.find((w) => w.id === row?.dataset.id);
+    if (!webhook) return;
+    if (btn.classList.contains('edit-btn')) {
+      editing = webhook;
+      syncForm();
+      urlInput.focus();
+      return;
+    }
+    if (btn.classList.contains('delete-btn')) {
+      if (!confirm(`Delete webhook "${webhook.url}"? This cannot be undone.`)) return;
+      btn.disabled = true;
+      const resp = await executeAdminRequest(
+        () => admin.config(coords).select(`webhooks/${encodeURIComponent(webhook.id)}.json`).remove(),
+        coords,
+      );
+      if (resp?.ok) {
+        webhooks = webhooks.filter((w) => w.id !== webhook.id);
+        if (editing?.id === webhook.id) editing = null;
+        refresh();
+        showToast('Webhook deleted successfully', 'success');
+      } else {
+        btn.disabled = false;
+        showToast('Failed to delete webhook', 'error');
+      }
+    }
+  });
+
+  urlInput.addEventListener('input', () => urlError.classList.remove('visible'));
+
+  resetBtn.addEventListener('click', () => {
+    editing = null;
+    syncForm();
+  });
+
+  saveBtn.addEventListener('click', async () => {
+    const error = validateWebhookUrl(urlInput.value);
+    if (error) {
+      urlError.textContent = error;
+      urlError.classList.add('visible');
+      urlInput.focus();
+      return;
+    }
+    const label = saveBtn.textContent;
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving...';
+    const body = buildWebhookBody({ url: urlInput.value, secretId: secretSelect.value });
+    const path = editing ? `webhooks/${encodeURIComponent(editing.id)}.json` : 'webhooks.json';
+    const resp = await executeAdminRequest(
+      () => admin.config(coords).select(path).update(JSON.stringify(body)),
+      coords,
+    );
+    saveBtn.textContent = label;
+    if (resp?.ok) {
+      let data = null;
+      try { data = await resp.json(); } catch { /* no body */ }
+      if (editing) {
+        const { id } = editing;
+        webhooks = webhooks.map((w) => (w.id === id ? { id, url: body.url, secretId: body.secretId || '' } : w));
+        editing = null;
+        refresh();
+        showToast('Webhook saved successfully', 'success');
+      } else {
+        const id = typeof data?.id === 'string' ? data.id : '';
+        webhooks = [...webhooks, { id, url: body.url, secretId: body.secretId || '' }];
+        // Re-read so ids/state reflect the server when the create response has no id.
+        if (!id) await load(); else refresh();
+        showToast('Webhook saved successfully', 'success');
+      }
+    } else {
+      saveBtn.disabled = false;
+      showToast('Failed to save webhook', 'error');
+    }
+  });
+
+  container.querySelector('.cancel-btn').addEventListener('click', () => dialog.close());
+
+  load();
   showModal();
 };
