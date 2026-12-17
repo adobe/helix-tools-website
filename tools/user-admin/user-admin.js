@@ -12,7 +12,7 @@ import { AuthMode } from '../../utils/admin-request.js';
 import { parseUsersFromAccessConfig, buildAccessConfig, supportsImsGroups } from '../../utils/users/users.js';
 import { createUserRow, collectUsers, userRowErrors } from '../../utils/users/user-row.js';
 import { ROLE_DESCRIPTIONS } from '../../utils/roles/roles.js';
-import { createRolesField } from '../../utils/roles/roles-field.js';
+import { createRolesField, setViewRoleAvailable } from '../../utils/roles/roles-field.js';
 
 const VIEW_STORAGE_KEY = 'user-admin-view';
 
@@ -375,7 +375,9 @@ function openEditUserModal(user, onSave) {
   hint.append('Select one or more roles. ', hintLink);
   rolesField.appendChild(rolesLabel);
   rolesField.appendChild(hint);
-  rolesField.appendChild(createRolesField(user.roles || []));
+  const rolesPicker = createRolesField(user.roles || []);
+  setViewRoleAvailable(rolesPicker, accessConfig.imsGroups);
+  rolesField.appendChild(rolesPicker);
   form.appendChild(rolesField);
   bodyDiv.appendChild(form);
 

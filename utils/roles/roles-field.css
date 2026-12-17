@@ -11,6 +11,10 @@
   user-select: none;
 }
 
+.roles-field .role-pill[hidden] {
+  display: none;
+}
+
 .roles-field .role-pill input[type="checkbox"] {
   position: absolute;
   width: 1px;

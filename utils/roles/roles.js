@@ -4,8 +4,9 @@
  *
  * Role definitions from
  * https://www.aem.live/docs/authentication-setup-authoring#admin-roles
+ * https://www.aem.live/docs/roles-permissions
  */
-export const ROLES = ['admin', 'author', 'publish', 'develop', 'config', 'config_admin'];
+export const ROLES = ['admin', 'author', 'view', 'publish', 'develop', 'config', 'config_admin'];
 
 export const ROLE_DESCRIPTIONS = {
   admin: {
@@ -15,6 +16,10 @@ export const ROLE_DESCRIPTIONS = {
   author: {
     label: 'Author',
     description: 'Full authoring capabilities',
+  },
+  view: {
+    label: 'View',
+    description: 'Read-only access to content, code, logs and redacted configuration',
   },
   publish: {
     label: 'Publish',
@@ -39,11 +44,12 @@ export const ROLE_DESCRIPTIONS = {
  * permissions of the less privileged roles it lists here (transitive closure).
  */
 export const ROLE_INCLUDES = {
-  admin: ['author', 'publish', 'develop', 'config', 'config_admin'],
-  config_admin: ['author', 'publish', 'config'],
-  publish: ['author'],
-  develop: ['author'],
-  author: [],
+  admin: ['author', 'view', 'publish', 'develop', 'config', 'config_admin'],
+  config_admin: ['author', 'view', 'publish', 'config'],
+  publish: ['author', 'view'],
+  develop: ['author', 'view'],
+  author: ['view'],
+  view: [],
   config: [],
 };
 

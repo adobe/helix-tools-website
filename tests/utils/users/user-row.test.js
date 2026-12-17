@@ -25,6 +25,7 @@ describe('utils/users/user-row.js', () => {
       assert.equal(input.placeholder, 'name@example.com');
       assert.equal(input.getAttribute('aria-label'), 'Email');
       assert.equal(hint.hidden, true);
+      assert.equal(row.querySelector('input[value="view"]').closest('.role-pill').hidden, true);
       input.dispatchEvent(new window.Event('input'));
       assert.equal(hint.hidden, true);
       assert.deepEqual(messages(list), []);
@@ -34,6 +35,7 @@ describe('utils/users/user-row.js', () => {
       assert.equal(input.getAttribute('aria-label'), 'Email or IMS group');
       assert.equal(hint.hidden, false);
       assert.equal(input.getAttribute('aria-describedby'), hint.id);
+      assert.equal(row.querySelector('input[value="view"]').closest('.role-pill').hidden, false);
 
       setUserRowImsGroups(row, false);
       assert.equal(input.value, GROUP);
