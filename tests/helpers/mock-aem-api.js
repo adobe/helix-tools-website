@@ -113,8 +113,8 @@ function checkConfigPath(template, path, method, body) {
   let validate = validatorFor(parent, segments, node);
   if (isNewUser) validate = newUserValidator();
   if (isCode) validate = codeValidator(node);
-  // SPEC GAP: the spec only describes the stored secret; the tool creates one by POSTing
-  // `{ value }` to `secrets/{id}`. Assumed to be accepted by H6 (not confirmed by the spec).
+  // SPEC GAP: the spec only defines `POST secrets.json`. Creating a named secret by POSTing
+  // `{ value }` to `secrets/{id}` is undocumented but verified to work on api.aem.live.
   const isSecretValue = segments[0] === 'secrets' && segments.length === 2
     && typeof body?.value === 'string' && Object.keys(body).length === 1;
   if (isSecretValue || validate(body)) return null;
@@ -132,8 +132,8 @@ function compile(template) {
   return { names, regex: new RegExp(`^${source}$`) };
 }
 
-// The published spec may omit the generic `config/{path}` routes and list only some config
-// objects as explicit paths, yet H6 serves every config object of the org/site schema at
+// SPEC GAP: The published spec may omit the generic `config/{path}` routes and list only some
+// config objects as explicit paths, yet H6 serves every config object of the org/site schema at
 // `config/{object}`. Synthesize the generic routes so those calls resolve; checkConfigPath
 // still rejects anything that is not a schema property. Explicit spec paths win by specificity.
 const GENERIC_CONFIG_OPS = {

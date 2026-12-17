@@ -20,6 +20,8 @@ const fetchSiteSecrets = async (client, org, site) => {
   return null;
 };
 
+// SPEC GAP: the spec only defines `POST secrets.json` (id generated server-side). Creating a
+// named secret via `POST secrets/{name}.json` is undocumented but works on api.aem.live.
 const createSiteSecret = async (client, org, site, name, value) => {
   const handle = client.config()
     .select(name ? `secrets/${encodeURIComponent(name)}.json` : 'secrets.json');
@@ -1255,6 +1257,7 @@ export const openAddSiteModal = async (
     const btn = secretStep.querySelector('.save-secret-btn');
     btn.disabled = true;
     btn.textContent = 'Saving...';
+    // SPEC GAP: named-secret POST is undocumented in the spec (see createSiteSecret).
     const secretHandle = client.config()
       .select('secrets/cm-byog.json');
     const secretResult = await executeAdminRequest(
