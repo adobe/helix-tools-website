@@ -1087,6 +1087,14 @@
   white-space: nowrap;
 }
 
+.site-modal .item-details {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--body-size-xs);
+}
+
 .site-modal .item-date,
 .site-modal .item-dates {
   font-size: var(--body-size-xs);
