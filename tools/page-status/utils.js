@@ -54,11 +54,13 @@ export function validatePath(path) {
 
 /**
  * Fetches the site's content source type from its sidekick config, or from
- * its aggregated config when the sidekick config does not name it.
+ * its aggregated config when the sidekick config does not name it. The browse
+ * flow reads only the aggregated config, which its sidekick config derives from.
  * @param {Object} admin - Site-bound admin client.
+ * @param {boolean} [browse] - Status comes from folder listings, not a bulk status job.
  * @returns {Promise<string|undefined>}
  */
-export async function fetchContentSourceType(admin) {
+export async function fetchContentSourceType(admin, browse = false) {
   const readJson = async (resource) => {
     try {
       const res = await resource.read();
@@ -67,7 +69,7 @@ export async function fetchContentSourceType(admin) {
       return undefined;
     }
   };
-  const sidekick = await readJson(admin.sidekick());
+  const sidekick = browse ? undefined : await readJson(admin.sidekick());
   return sidekick?.contentSourceType
     || (await readJson(admin.aggregated()))?.content?.source?.type;
 }

@@ -245,6 +245,12 @@ describe('fetchContentSourceType', () => {
     assert.equal(await fetchContentSourceType(admin), 'google');
   });
 
+  it('reads only the aggregated config for the browse flow', async () => {
+    const admin = mockAdmin({ aggregated: ok({ content: { source: { type: 'sourcebus' } } }) });
+    assert.equal(await fetchContentSourceType(admin, true), 'sourcebus');
+    assert.deepEqual(admin.calls, ['aggregated']);
+  });
+
   it('returns undefined when both configs fail', async () => {
     const admin = mockAdmin({ aggregated: denied, sidekick: new Error('boom') });
     assert.equal(await fetchContentSourceType(admin), undefined);

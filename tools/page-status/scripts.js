@@ -565,7 +565,7 @@ async function resolveSite(org, site) {
   const admin = await getAdminClientForSite({ org, site });
   const browse = typeof admin.status().update !== 'function';
   const hosts = await fetchHosts(org, site, admin);
-  const sourceType = hosts ? await fetchContentSourceType(admin) : undefined;
+  const sourceType = hosts ? await fetchContentSourceType(admin, browse) : undefined;
   return {
     admin, browse, hosts, sourceType,
   };
