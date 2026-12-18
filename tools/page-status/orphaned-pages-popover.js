@@ -25,7 +25,7 @@ let LIVE_HOST = null;
  */
 async function fetchHosts(org, site) {
   try {
-    const res = await admin.status({ org, site }).get('/index');
+    const res = await admin.status({ org, site }).get();
     if (!res.ok) throw new Error(`Status ${res.status}`);
     const json = await res.json();
     return {

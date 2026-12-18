@@ -493,7 +493,7 @@ async function checkRowSource(row) {
   if (!resource) return;
   setRowSource(row, 'checking');
   try {
-    const result = await lookupSource(lookup.admin, lookup.org, lookup.site, resource.path);
+    const result = await lookupSource(lookup.admin, resource.path);
     if (lookup === sourceLookup) setRowSource(row, 'done', result);
   } catch (error) {
     if (lookup === sourceLookup) setRowSource(row, 'error', undefined, error);
@@ -532,7 +532,7 @@ async function checkAllSources() {
   lookup.running = true;
   lookup.signal = { aborted: false };
   updateCheckSourcesButton();
-  await lookupAll(lookup.admin, lookup.org, lookup.site, [...byPath.keys()], {
+  await lookupAll(lookup.admin, [...byPath.keys()], {
     signal: lookup.signal,
     onResult: (path, result, error) => {
       if (lookup !== sourceLookup) return;

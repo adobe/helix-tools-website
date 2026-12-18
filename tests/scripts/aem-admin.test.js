@@ -142,6 +142,21 @@ describe('aem-admin.js — H6 URL contract', () => {
     it('does not expose .update: the API has no bulk status job', () => {
       assert.equal(admin.status({ org: 'adobe', site: 'x' }).update, undefined);
     });
+
+    ['', '/', undefined].forEach((path) => {
+      it(`.get(${JSON.stringify(path)}) requests the root document`, async () => {
+        await admin.status({ org: 'adobe', site: 'x' }).get(path);
+        assert.equal(calls[0].url, 'https://api.aem.live/adobe/sites/x/status/index.html');
+      });
+    });
+
+    it('.get(folder) requests the folder index document', async () => {
+      await admin.status({ org: 'adobe', site: 'x' }).get('/en/', { params: { editUrl: 'auto' } });
+      assert.equal(
+        calls[0].url,
+        'https://api.aem.live/adobe/sites/x/status/en/index.html?editUrl=auto',
+      );
+    });
   });
 
   describe('admin.preview(coords) URLs', () => {

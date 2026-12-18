@@ -12,7 +12,7 @@ import { executeAdminRequest } from '../../utils/admin-request.js';
 export async function fetchHosts(org, site, client) {
   const status = client ? client.status() : (await getAdminClient()).status({ org, site });
   const res = await executeAdminRequest(
-    () => status.get('/index'),
+    () => status.get(),
     { org, site },
   );
   if (!res) return null;
