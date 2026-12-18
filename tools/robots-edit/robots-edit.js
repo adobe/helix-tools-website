@@ -44,6 +44,12 @@ async function init() {
 
     // Save what the form holds now: it stays editable while backend detection runs.
     const target = { org: org.value, site: site.value };
+    // Text a Fetch loaded is that site's robots.txt; refuse to send it to another site.
+    const { fetchedFrom } = body.dataset;
+    if (fetchedFrom && fetchedFrom !== `${target.org}/${target.site}`) {
+      logMessage(consoleBlock, 'error', ['Save', `${target.org}/${target.site}`, `The text was fetched from ${fetchedFrom}. Fetch ${target.org}/${target.site} before saving to it.`]);
+      return;
+    }
     const text = body.value;
     const admin = await loadClient(target);
     if (!admin) return;
@@ -65,6 +71,7 @@ async function init() {
     // Drop the result if the user switched org or site while it was loading.
     if (text === null || org.value !== target.org || site.value !== target.site) return;
     body.value = text;
+    body.dataset.fetchedFrom = `${target.org}/${target.site}`;
   });
 }
 

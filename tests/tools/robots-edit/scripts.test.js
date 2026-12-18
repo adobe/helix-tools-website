@@ -90,6 +90,7 @@ describe('robots-edit:robots-edit.js', () => {
     window.localStorage.removeItem('use-h6-api');
     document.getElementById('org').value = 'myorg';
     document.getElementById('body').value = '';
+    delete document.getElementById('body').dataset.fetchedFrom; // the page loads once
   });
 
   afterEach(() => {
@@ -139,13 +140,34 @@ describe('robots-edit:robots-edit.js', () => {
     await submit('admin-form', 1);
 
     document.getElementById('site').value = 'siteb';
+    await submit('admin-form', 2);
     document.getElementById('body').value = 'User-agent: *\nAllow: /';
-    await submit('body-form', 2);
+    await submit('body-form', 3);
 
     assert.deepEqual(rows()[0], ['200', 'POST', robotsUrl('siteb'), '']);
     const save = api.calls.find(({ operationId }) => operationId === 'updateConfigSiteSub');
     assert.equal(save.url, robotsUrl('siteb'));
     assert.deepEqual(save.body, { body: 'User-agent: *\nAllow: /' });
+  });
+
+  it('refuses to save text fetched from another site', async () => {
+    document.getElementById('site').value = 'fetchedsitea';
+    api.respond('getConfigSiteSub', { body: 'User-agent: *\nDisallow: /a/' });
+    await submit('admin-form', 1);
+
+    document.getElementById('site').value = 'fetchedsiteb';
+    await submit('body-form', 2);
+    api.respond('getConfigSiteSub', { status: 403 }); // B's Fetch fails: A's text stays
+    await submit('admin-form', 3);
+    await submit('body-form', 4);
+
+    const refused = rows().filter(([level]) => level === 'ERROR');
+    assert.deepEqual(refused.map((row) => row.slice(0, 3)), [
+      ['ERROR', 'Save', 'myorg/fetchedsiteb'],
+      ['ERROR', 'Save', 'myorg/fetchedsiteb'],
+    ]);
+    assert.equal(api.calls.filter(({ operationId }) => operationId === 'updateConfigSiteSub').length, 0);
+    assert.equal(document.getElementById('body').value, 'User-agent: *\nDisallow: /a/');
   });
 
   // The form stays editable while backend detection runs.
@@ -194,8 +216,9 @@ describe('robots-edit:robots-edit.js', () => {
 
     document.getElementById('org').value = 'otherorg';
     document.getElementById('site').value = 'persistb';
+    await submit('admin-form', 2);
     document.getElementById('body').value = 'User-agent: *\nDisallow: /';
-    await submit('body-form', 2);
+    await submit('body-form', 3);
 
     const save = api.calls.find(({ operationId }) => operationId === 'updateConfigSiteSub');
     assert.equal(save.url, 'https://api.aem.live/otherorg/sites/persistb/config/robots.txt');
