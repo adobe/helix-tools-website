@@ -4,9 +4,11 @@ import { logResponse } from '../../blocks/console/console.js';
 import { loadIcon, icon, showToast } from '../../utils/card-ui/card-ui.js';
 import { getAdminClientForOrg, getAdminClientForSite } from '../../scripts/admin-compat.js';
 import {
-  readOrgConfig, readSiteAccess, readSiteContent, writeSiteAccess,
+  readOrgConfig, readSiteAccess, readSiteContent, readSiteAggregated, writeSiteAccess,
   updateOrgUser, removeOrgUser, addOrgUser,
 } from './api.js';
+import getInheritedUsers from './inherited.js';
+import { AuthMode } from '../../utils/admin-request.js';
 import { parseUsersFromAccessConfig, buildAccessConfig, supportsImsGroups } from '../../utils/users/users.js';
 import { createUserRow, collectUsers, userRowErrors } from '../../utils/users/user-row.js';
 import { ROLE_DESCRIPTIONS } from '../../utils/roles/roles.js';
@@ -448,9 +450,9 @@ function openEditUserModal(user, onSave) {
   });
 }
 
-function createUserCard(user) {
+function createUserCard(user, { readOnly = false } = {}) {
   const card = document.createElement('div');
-  card.className = 'card-item user-card';
+  card.className = `card-item user-card${readOnly ? ' read-only' : ''}`;
   card.dataset.email = user.email.toLowerCase();
 
   // Build card structure safely to prevent XSS
@@ -461,7 +463,7 @@ function createUserCard(user) {
   userIcon.className = 'user-icon';
   userIcon.innerHTML = icon('user');
 
-  const nameEl = document.createElement('h3');
+  const nameEl = document.createElement(readOnly ? 'h4' : 'h3');
   nameEl.className = 'card-item-name';
   nameEl.textContent = user.email;
 
@@ -477,6 +479,10 @@ function createUserCard(user) {
     badge.title = ROLE_DESCRIPTIONS[role]?.description || '';
     badgesDiv.appendChild(badge);
   });
+
+  card.appendChild(infoDiv);
+  card.appendChild(badgesDiv);
+  if (readOnly) return card;
 
   const openEdit = () => {
     openEditUserModal(user, async (updatedUser) => {
@@ -506,22 +512,70 @@ function createUserCard(user) {
   // is modal and catches those clicks itself.
   card.addEventListener('click', openEdit);
 
-  card.appendChild(infoDiv);
-  card.appendChild(badgesDiv);
   card.appendChild(actionsDiv);
 
   return card;
 }
 
-function displayUsers(users) {
+function createInheritedGroup(title, users, noun, listView) {
+  const group = document.createElement('section');
+  group.className = 'inherited-group';
+  const heading = document.createElement('h3');
+  heading.append(...[title].flat());
+  group.appendChild(heading);
+
+  const count = document.createElement('p');
+  count.className = 'inherited-note inherited-count';
+  count.textContent = `${users.length} ${noun} user${users.length !== 1 ? 's' : ''}`;
+  group.appendChild(count);
+
+  const grid = document.createElement('div');
+  grid.className = `card-grid ${listView ? 'list-view' : ''}`;
+  [...users]
+    .sort((a, b) => a.email.localeCompare(b.email))
+    .forEach((user) => grid.appendChild(createUserCard(user, { readOnly: true })));
+  group.appendChild(grid);
+  return group;
+}
+
+function createInheritedSection(inherited, orgName, listView) {
+  const section = document.createElement('section');
+  section.className = 'inherited-access';
+  section.setAttribute('aria-labelledby', 'inherited-access-title');
+  const heading = document.createElement('h2');
+  heading.id = 'inherited-access-title';
+  heading.textContent = 'Inherited access';
+  const intro = document.createElement('p');
+  intro.className = 'field-help-text';
+  intro.textContent = 'The following inherited access configuration also applies to this site.';
+  const { org: orgUsers, profile } = inherited;
+  // Unreadable (null) or empty sources are omitted; reads require config:read on each scope.
+  const groups = [];
+  if (orgUsers?.length) {
+    const orgLink = document.createElement('a');
+    orgLink.href = `?${new URLSearchParams({ org: orgName, site: '' })}`;
+    orgLink.title = 'Manage organization users';
+    orgLink.textContent = orgName;
+    groups.push(createInheritedGroup(['Organization: ', orgLink], orgUsers, 'org', listView));
+  }
+  if (profile.users?.length) {
+    groups.push(createInheritedGroup(`Profile: ${profile.name}`, profile.users, 'profile', listView));
+  }
+  if (!groups.length) return null;
+  section.append(heading, intro, ...groups);
+  return section;
+}
+
+function displayUsers(users, inherited = null) {
   usersContainer.innerHTML = '';
 
   const savedView = localStorage.getItem(VIEW_STORAGE_KEY) || 'grid';
 
+  const scope = accessConfig.type === 'site' ? 'site' : 'org';
   const header = document.createElement('div');
   header.className = 'card-header';
   header.innerHTML = `
-    <span class="card-count">${users.length} user${users.length !== 1 ? 's' : ''}</span>
+    <span class="card-count">${users.length} ${scope} user${users.length !== 1 ? 's' : ''}</span>
     <div class="card-actions">
       <div class="card-search">
         <input type="text" placeholder="Search users..." class="search-input" />
@@ -545,7 +599,7 @@ function displayUsers(users) {
   const searchInput = header.querySelector('.search-input');
   searchInput.addEventListener('input', (e) => {
     const query = e.target.value.toLowerCase().trim();
-    grid.querySelectorAll('.user-card').forEach((card) => {
+    usersContainer.querySelectorAll('.user-card').forEach((card) => {
       const { email } = card.dataset;
       const hidden = !email.includes(query);
       if (hidden) {
@@ -562,7 +616,8 @@ function displayUsers(users) {
       const { view } = btn.dataset;
       header.querySelectorAll('.view-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
-      grid.classList.toggle('list-view', view === 'list');
+      usersContainer.querySelectorAll('.card-grid')
+        .forEach((g) => g.classList.toggle('list-view', view === 'list'));
       localStorage.setItem(VIEW_STORAGE_KEY, view);
     });
   });
@@ -588,6 +643,21 @@ function displayUsers(users) {
   });
 
   usersContainer.appendChild(grid);
+  if (inherited) {
+    const section = createInheritedSection(inherited, accessConfig.client.coords.org, savedView === 'list');
+    if (section) usersContainer.appendChild(section);
+  }
+}
+
+async function readInheritedOrgConfig(orgName) {
+  try {
+    const client = await getAdminClientForOrg({ org: orgName });
+    return await readOrgConfig(client, log, { policy: AuthMode.NONE });
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.error('Failed to read org config:', error);
+    return null;
+  }
 }
 
 adminForm.addEventListener('submit', async (e) => {
@@ -621,7 +691,12 @@ adminForm.addEventListener('submit', async (e) => {
     accessConfig.client = client;
     accessConfig.originalSiteAccess = config;
     accessConfig.users = parseUsersFromAccessConfig(config);
-    displayUsers(accessConfig.users);
+    const [aggregated, orgConfig] = await Promise.all([
+      readSiteAggregated(client, log),
+      readInheritedOrgConfig(client.coords.org),
+    ]);
+    const inherited = getInheritedUsers({ siteUsers: accessConfig.users, aggregated, orgConfig });
+    displayUsers(accessConfig.users, inherited);
   } else {
     let client;
     try {
@@ -652,6 +727,9 @@ async function init() {
   await Promise.all(neededIcons.map(loadIcon));
 
   await initConfigField();
+  // An explicitly empty site param (e.g. the inherited org link) selects the org view.
+  const params = new URLSearchParams(window.location.search);
+  if (params.has('site') && !params.get('site')) site.value = '';
 
   if (org.value) {
     adminForm.dispatchEvent(new Event('submit'));

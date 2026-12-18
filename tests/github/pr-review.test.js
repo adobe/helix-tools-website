@@ -57,7 +57,7 @@ function evaluate(pr = {}, files = [file()], statuses = reviewStatuses(), config
 describe('PR review eligibility', () => {
   it('accepts an eligible tool change', () => {
     assert.deepEqual(evaluate(), {
-      eligible: true, reasons: [], lines: 199, tool: 'tools/bulk',
+      eligible: true, reasons: [], lines: 199, testLines: 0, tool: 'tools/bulk',
     });
   });
 
@@ -74,6 +74,25 @@ describe('PR review eligibility', () => {
       file('tests/tools/bulk/utils.test.js', { additions: 50, deletions: 50 }),
     ];
     assert.equal(evaluate({ changed_files: 2 }, files).eligible, true);
+  });
+
+  it('does not count test lines toward the limit, and says what it counted', () => {
+    const files = [
+      file(undefined, { additions: 150, deletions: 0 }),
+      file('tests/tools/bulk/utils.test.js', { additions: 200, deletions: 0 }),
+    ];
+    const pr = { additions: 350, deletions: 0, changed_files: 2 };
+    assert.equal(evaluate(pr, files).eligible, true);
+    const over = [file(undefined, { additions: 300, deletions: 0 }), files[1]];
+    const result = evaluate({ additions: 500, deletions: 0, changed_files: 2 }, over);
+    assert.deepEqual(result.reasons, [
+      'This PR changes 300 source lines (additions + deletions, tests/ files not counted; 200 test lines); at most 299 are allowed.',
+    ]);
+  });
+
+  it('lists what the PR touches when it leaves scope', () => {
+    const result = evaluate({ changed_files: 2 }, [file(), file('scripts/shared.js')]);
+    assert.match(result.reasons[0], /This PR touches: tools\/bulk, scripts\/shared\.js\./);
   });
 
   it('accepts a CMS block and its tests', () => {

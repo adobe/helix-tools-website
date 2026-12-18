@@ -34,7 +34,7 @@ describe('admin-edit:admin-edit.js', () => {
     document.body.innerHTML = `
       <form id="admin-form"><input id="admin-url" /><p class="api-upgrade-hint" hidden></p></form>
       <datalist id="admin-url-list"></datalist>
-      <form id="body-form"><button id="save"></button></form>
+      <button id="send"></button>
       <div id="editor"></div><span id="editor-label"></span>
       <div class="picker-field"><input id="method" value="GET" /><ul><li>GET</li></ul></div>
       <div class="console"></div>`;
@@ -101,30 +101,28 @@ describe('admin-edit:admin-edit.js', () => {
       assert.deepEqual(violations, []);
     });
 
-    ['admin-form', 'body-form'].forEach((form) => {
-      it(`${form} sends an H5 URL request as typed`, async () => {
-        typeURL(h5URL);
-        submit(form);
-        await waitFor(() => h5Requests.length > 0);
-        assert.deepEqual(h5Requests, [h5URL]);
-        assert.deepEqual(api.calls, []);
-      });
+    it('sends an H5 URL request as typed', async () => {
+      typeURL(h5URL);
+      submit('admin-form');
+      await waitFor(() => h5Requests.length > 0);
+      assert.deepEqual(h5Requests, [h5URL]);
+      assert.deepEqual(api.calls, []);
+    });
 
-      it(`${form} sends the request when the site does not exist yet`, async () => {
-        h5Response = { status: 404, headers: { 'x-error': 'config for site not found' } };
-        typeURL(h5URL);
-        submit(form);
-        await waitFor(() => h5Requests.length > 0);
-        assert.deepEqual(h5Requests, [h5URL]);
-      });
+    it('sends the request when the site does not exist yet', async () => {
+      h5Response = { status: 404, headers: { 'x-error': 'config for site not found' } };
+      typeURL(h5URL);
+      submit('admin-form');
+      await waitFor(() => h5Requests.length > 0);
+      assert.deepEqual(h5Requests, [h5URL]);
+    });
 
-      it(`${form} sends the request when the upgrade header is present`, async () => {
-        h5Response = { status: 200, headers: { 'x-api-upgrade-available': 'true' } };
-        typeURL(h5URL);
-        submit(form);
-        await waitFor(() => h5Requests.length > 0);
-        assert.deepEqual(h5Requests, [h5URL]);
-      });
+    it('sends the request when the upgrade header is present', async () => {
+      h5Response = { status: 200, headers: { 'x-api-upgrade-available': 'true' } };
+      typeURL(h5URL);
+      submit('admin-form');
+      await waitFor(() => h5Requests.length > 0);
+      assert.deepEqual(h5Requests, [h5URL]);
     });
 
     it('sends an H6 URL request to the H6 host only', async () => {

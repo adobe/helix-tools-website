@@ -51,7 +51,7 @@ export default async function run({
       output: {
         title: title.length > 255 ? `${title.slice(0, 254)}…` : title,
         summary: eligible
-          ? `${result.tool}: ${result.lines} changed lines, trusted author, the AI review approved. CI and other merge requirements still apply.`
+          ? `${result.tool}: ${result.lines} changed source lines (+${result.testLines} test lines), trusted author, the AI review approved. CI and other merge requirements still apply.`
           : reasons.map((reason) => `- ${reason}`).join('\n'),
       },
     });
@@ -68,7 +68,7 @@ export default async function run({
         ...params,
         commit_id: pr.head.sha,
         event: 'APPROVE',
-        body: `${MARKER}\nEligible: ${result.tool}, ${result.lines} changed lines, trusted author, the AI review approved ${pr.head.sha}. CI and other merge requirements still apply.`,
+        body: `${MARKER}\nEligible: ${result.tool}, ${result.lines} changed source lines (+${result.testLines} test lines), trusted author, the AI review approved ${pr.head.sha}. CI and other merge requirements still apply.`,
       });
       const recheck = await currentReviewStatuses(pr.head.sha);
       if (recheck.some((status, i) => status?.id !== reviewStatuses[i].id)) {
@@ -82,7 +82,7 @@ export default async function run({
     }
     await report(true, []);
     core.summary.addHeading('Eligible for automated approval')
-      .addRaw(`${result.tool}: ${result.lines} added/deleted lines. Existing CI remains required.`);
+      .addRaw(`${result.tool}: ${result.lines} added/deleted source lines (+${result.testLines} test lines). Existing CI remains required.`);
   } else {
     await report(false, result.reasons);
     core.summary.addHeading('Human review required')

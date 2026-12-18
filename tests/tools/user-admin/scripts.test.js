@@ -81,6 +81,9 @@ describe('user-admin:user-admin.js', () => {
     document.getElementById('org').value = 'myorg';
     document.getElementById('site').value = '';
     document.getElementById('users-container').innerHTML = '';
+    // Site loads also read inherited access; tests override these as needed.
+    api.respond('getConfigSite', { status: 200, body: {} });
+    api.respond('getConfigOrg', { status: 200, body: { users: [] } });
   });
 
   afterEach(() => {
@@ -94,19 +97,36 @@ describe('user-admin:user-admin.js', () => {
 
   const submit = () => document.getElementById('admin-form')
     .dispatchEvent(new window.Event('submit', { cancelable: true }));
+  const settled = () => !document.querySelector('#users-container .loading')
+    && document.querySelector('#users-container .user-card, #users-container .error');
   const load = async () => {
     submit();
-    await waitFor(() => document.querySelector('.user-card, .error'));
+    await waitFor(settled);
   };
-  const cards = () => [...document.querySelectorAll('.user-card')].map((c) => c.dataset.email);
+  const cards = () => [...document.querySelectorAll('.user-card:not(.read-only)')].map((c) => c.dataset.email);
   const writes = () => api.calls
     .filter(({ method }) => method !== 'GET')
     .map(({ method, pathname, body }) => [method, pathname, body]);
+  const finishReload = async (dialog, button) => {
+    await waitFor(() => !dialog.isConnected || !button.disabled);
+    await waitFor(settled);
+  };
   const saveModal = async () => {
+    const dialog = document.querySelector('dialog');
+    const button = dialog.querySelector('.save-btn');
     const count = api.calls.length;
     document.getElementById('user-admin-modal-form')
       .dispatchEvent(new window.Event('submit', { cancelable: true }));
     await waitFor(() => api.calls.length > count);
+    await finishReload(dialog, button);
+  };
+  const deleteUser = async () => {
+    const dialog = document.querySelector('dialog');
+    const button = dialog.querySelector('.delete-btn');
+    const count = api.calls.length;
+    button.click();
+    await waitFor(() => api.calls.length > count);
+    await finishReload(dialog, button);
   };
   const pick = (role) => document.querySelector(`dialog .roles-field input[value="${role}"]`).click();
 
@@ -115,6 +135,7 @@ describe('user-admin:user-admin.js', () => {
     await load();
 
     assert.deepEqual(cards(), ['a@example.com']);
+    assert.equal(document.querySelector('.card-count').textContent, '1 org user');
     assert.deepEqual(api.calls.map(({ method, url }) => [method, url]), [
       ['GET', 'https://api.aem.live/myorg/config.json'],
     ]);
@@ -188,9 +209,7 @@ describe('user-admin:user-admin.js', () => {
     document.querySelectorAll('dialog').forEach((dialog) => dialog.remove());
     document.querySelector('.user-card .edit-btn').click();
     global.prompt = () => 'a@example.com';
-    const count = api.calls.length;
-    document.querySelector('dialog .delete-btn').click();
-    await waitFor(() => api.calls.length > count);
+    await deleteUser();
 
     assert.deepEqual(writes(), [
       ['POST', '/myorg/config/users/u1.json', { email: 'a@example.com', roles: ['publish'], id: 'u1' }],
@@ -200,6 +219,7 @@ describe('user-admin:user-admin.js', () => {
 
   it('keeps writing to the loaded org after the form inputs change', async () => {
     api.respond('getConfigOrg', { status: 200, body: ORG_USERS });
+    api.respond('getConfigSiteSub', { status: 200, body: SITE_ACCESS });
     api.respond('updateConfigOrgSub', { status: 200, body: {} });
     await load();
 
@@ -310,9 +330,7 @@ describe('user-admin:user-admin.js', () => {
 
     document.querySelector('.user-card .edit-btn').click();
     global.prompt = () => 'a@example.com';
-    const count = api.calls.length;
-    document.querySelector('dialog .delete-btn').click();
-    await waitFor(() => api.calls.length > count);
+    await deleteUser();
 
     const [[method, pathname, body]] = writes();
     assert.equal(method, 'POST');
@@ -335,6 +353,69 @@ describe('user-admin:user-admin.js', () => {
     assert.deepEqual(writes().map(([method, pathname]) => [method, pathname]), [
       ['POST', '/myorg/sites/mysite/config/access.json'],
     ]);
+  });
+
+  it('shows org and profile roles read-only and keeps them out of site writes', async () => {
+    document.getElementById('site').value = 'mysite';
+    api.respond('getConfigSiteSub', { status: 200, body: SITE_ACCESS });
+    api.respond('getConfigSite', {
+      status: 200,
+      body: {
+        extends: { profile: 'shared' },
+        access: { admin: { role: { author: ['a@example.com', 'p@example.com'] } } },
+      },
+    });
+    api.respond('getConfigOrg', { status: 200, body: { users: [{ id: 'o1', email: 'o@example.com', roles: ['admin'] }] } });
+    api.respond('updateConfigSiteSub', { status: 200, body: {} });
+    await load();
+
+    const groups = [...document.querySelectorAll('.inherited-group')].map((group) => [
+      group.querySelector('h3').textContent,
+      [...group.querySelectorAll('.user-card.read-only')].map((c) => c.dataset.email),
+    ]);
+    assert.deepEqual(groups, [
+      ['Organization: myorg', ['o@example.com']],
+      ['Profile: shared', ['p@example.com']],
+    ]);
+    assert.equal(document.querySelector('.inherited-group h3 a').getAttribute('href'), '?org=myorg&site=');
+    assert.equal(document.querySelector('.card-count').textContent, '1 site user');
+    assert.deepEqual(
+      [...document.querySelectorAll('.inherited-count')].map((n) => n.textContent),
+      ['1 org user', '1 profile user'],
+    );
+    assert.equal(document.querySelector('.read-only .edit-btn'), null);
+    assert.equal(api.calls.find((c) => c.operationId === 'getConfigSite').query.aggregated, 'true');
+    assert.deepEqual(loginCalls, [['myorg', 'mysite'], ['myorg', 'mysite']]);
+
+    document.querySelector('.user-card:not(.read-only) .edit-btn').click();
+    pick('publish');
+    await saveModal();
+    assert.deepEqual(writes()[0][2].admin.role, { publish: ['a@example.com'] });
+  });
+
+  it('omits inherited access the user cannot read', async () => {
+    document.getElementById('site').value = 'mysite';
+    api.respond('getConfigSiteSub', { status: 200, body: SITE_ACCESS });
+    api.respond('getConfigSite', { status: 403 });
+    api.respond('getConfigOrg', { status: 403 });
+    await load();
+
+    assert.deepEqual(cards(), ['a@example.com']);
+    assert.ok(document.querySelector('.add-user-btn'));
+    assert.equal(document.querySelector('.inherited-access'), null);
+  });
+
+  it('omits an inherited group without grants', async () => {
+    document.getElementById('site').value = 'mysite';
+    api.respond('getConfigSiteSub', { status: 200, body: SITE_ACCESS });
+    api.respond('getConfigSite', { status: 200, body: { access: SITE_ACCESS } });
+    api.respond('getConfigOrg', { status: 200, body: { users: [{ id: 'o1', email: 'o@example.com', roles: ['admin'] }] } });
+    await load();
+
+    assert.deepEqual(
+      [...document.querySelectorAll('.inherited-group h3')].map((h) => h.textContent),
+      ['Organization: myorg'],
+    );
   });
 
   it('logs org factory failures without making admin calls', async (t) => {
