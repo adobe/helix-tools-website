@@ -264,7 +264,7 @@ export default function runSharedBehaviorTests(admin, versionParamKey) {
     });
 
     it('update({ params }) appends query string', async () => {
-      await admin.status({ org: 'adobe', site: 'x' }).update('/page', undefined, { params: { force: 'true' } });
+      await admin.preview({ org: 'adobe', site: 'x' }).update('/page', undefined, { params: { force: 'true' } });
       assert.equal(new URL(calls[0].url).searchParams.get('force'), 'true');
       assert.equal(calls[0].init.method, 'POST');
     });

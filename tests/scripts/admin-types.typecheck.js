@@ -55,6 +55,9 @@ export function checkBoundClient(client) {
   client.aggregated().update('{}');
   // @ts-expect-error Aggregated config cannot descend into another path.
   client.aggregated().select('cdn.json');
+  // @ts-expect-error Only some backends offer a bulk status job; check before calling.
+  client.status().update('/*');
+  client.status().update?.('/*');
 }
 
 /**

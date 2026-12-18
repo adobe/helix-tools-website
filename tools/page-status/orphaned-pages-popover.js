@@ -38,12 +38,17 @@ async function fetchHosts(org, site) {
 }
 
 async function submitJob() {
+  const status = statusAdmin.status({ org: ORG, site: SITE });
+  if (typeof status.update !== 'function') {
+    STATUS.textContent = 'The orphaned pages report is not supported on Helix 6 sites.';
+    return null;
+  }
   try {
     const body = JSON.stringify({
       paths: ['/*'],
       select: ['edit', 'preview', 'live'],
     });
-    const res = await statusAdmin.status({ org: ORG, site: SITE }).update('/*', body);
+    const res = await status.update('/*', body);
     if (!res.ok) throw res;
     const json = await res.json();
     if (!json.job || json.job.state !== 'created') {

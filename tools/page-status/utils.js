@@ -6,12 +6,13 @@ import { executeAdminRequest } from '../../utils/admin-request.js';
  * Returns null if the user cancels login; throws on invalid config.
  * @param {string} org
  * @param {string} site
+ * @param {Object} [client] - Site-bound admin client; defaults to the global one.
  * @returns {Promise<{live: string, preview: string}|null>}
  */
-export async function fetchHosts(org, site) {
-  const admin = await getAdminClient();
+export async function fetchHosts(org, site, client) {
+  const status = client ? client.status() : (await getAdminClient()).status({ org, site });
   const res = await executeAdminRequest(
-    () => admin.status({ org, site }).get(),
+    () => status.get(),
     { org, site },
   );
   if (!res) return null;
@@ -52,28 +53,113 @@ export function validatePath(path) {
 }
 
 /**
+ * Fetches the site's content source type from its sidekick config, or from
+ * its aggregated config when the sidekick config does not name it. The browse
+ * flow reads only the aggregated config, which its sidekick config derives from.
+ * @param {Object} admin - Site-bound admin client.
+ * @param {boolean} [browse] - Status comes from folder listings, not a bulk status job.
+ * @returns {Promise<string|undefined>}
+ */
+export async function fetchContentSourceType(admin, browse = false) {
+  const readJson = async (resource) => {
+    try {
+      const res = await resource.read();
+      return res.ok ? await res.json() : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const sidekick = browse ? undefined : await readJson(admin.sidekick());
+  return sidekick?.contentSourceType
+    || (await readJson(admin.aggregated()))?.content?.source?.type;
+}
+
+/**
+ * Whether status results include source last-modified dates for the given
+ * content source type. Without a listing, a missing source date does not mean
+ * the document was deleted from the source.
+ * @param {string} [contentSourceType]
+ * @param {boolean} browse - Status comes from folder listings, not a bulk status job.
+ * @returns {boolean}
+ */
+export function hasSourceListing(contentSourceType, browse) {
+  if (!contentSourceType) return true;
+  if (browse) return contentSourceType === 'sourcebus';
+  return ['google', 'onedrive'].includes(contentSourceType);
+}
+
+/**
+ * Whether source dates must be looked up per page: folder listings have no
+ * source dates for Google Drive or OneDrive (or when the source type is unknown).
+ * @param {string} [contentSourceType]
+ * @param {boolean} browse - Status comes from folder listings, not a bulk status job.
+ * @returns {boolean}
+ */
+export function needsSourceLookup(contentSourceType, browse) {
+  return browse && !['sourcebus', 'markup'].includes(contentSourceType);
+}
+
+/**
  * Classifies three last-modified dates into a human-readable label and a
- * CSS modifier ('positive' or 'negative') for the status-light indicator.
+ * CSS modifier ('positive', 'notice' or 'negative') for the status-light indicator.
  * @param {string} edit
  * @param {string} preview
  * @param {string} publish
- * @returns {{label: string, modifier: 'positive'|'negative'}}
+ * @param {{sourceExpected?: boolean, publishKnown?: boolean}} [opts] - `sourceExpected: false`
+ * when the content source has no listing, so a missing edit date is not flagged.
+ * `publishKnown: false` when live state could not be read.
+ * `sourceKnown: false` when the source has not been looked up yet.
+ * @returns {{label: string, modifier: 'positive'|'notice'|'negative'}}
  */
-export function classifySequenceStatus(edit, preview, publish) {
+export function classifySequenceStatus(edit, preview, publish, {
+  sourceExpected = true,
+  publishKnown = true,
+  sourceKnown = true,
+} = {}) {
+  if (!sourceKnown) return { label: 'Unknown', modifier: 'notice' };
   const valid = (d) => !Number.isNaN(d.getTime());
-  const editDate = new Date(edit);
-  const previewDate = new Date(preview);
-  const publishDate = new Date(publish);
+  const editDate = new Date(edit ?? NaN);
+  const previewDate = new Date(preview ?? NaN);
+  const publishDate = new Date(publish ?? NaN);
+  const publishUnknown = { label: 'Publish unknown', modifier: 'notice' };
 
   if (!valid(editDate)) {
-    return { label: 'No source', modifier: 'negative' };
+    if (sourceExpected || (!valid(previewDate) && !valid(publishDate))) {
+      return { label: 'No source', modifier: 'negative' };
+    }
+    if (!publishKnown) return publishUnknown;
+    if (!valid(publishDate)) {
+      return { label: 'Not published', modifier: 'positive' };
+    }
+    if (!valid(previewDate) || previewDate <= publishDate) {
+      return { label: 'Current', modifier: 'positive' };
+    }
+    return { label: 'Pending changes', modifier: 'positive' };
   }
   if (!valid(previewDate) && !valid(publishDate)) {
     return { label: 'Not previewed', modifier: 'positive' };
+  }
+  if (!publishKnown) {
+    if (editDate <= previewDate) return publishUnknown;
+    return { label: 'Pending changes', modifier: 'positive' };
   }
   if (valid(previewDate) && !valid(publishDate) && editDate <= previewDate) {
     return { label: 'Not published', modifier: 'positive' };
   }
   const inSequence = editDate <= previewDate && previewDate <= publishDate;
   return { label: inSequence ? 'Current' : 'Pending changes', modifier: 'positive' };
+}
+
+/**
+ * Returns the CSV value of a results table cell. Dates become full date
+ * strings; a source that has not been checked yet exports as `Unknown`.
+ * @param {HTMLElement} cell
+ * @returns {string}
+ */
+export function csvCellValue(cell) {
+  if (cell.querySelector('.check-source, .source-checking')) return 'Unknown';
+  const link = cell.querySelector('a');
+  const text = link ? link.textContent : cell.textContent;
+  if (link || text.includes(':')) return new Date(text).toString();
+  return text;
 }
