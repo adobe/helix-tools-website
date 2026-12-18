@@ -139,6 +139,20 @@ describe('utils/ims', () => {
     assert.equal(window.adobeid.useLocalStorage, true);
   });
 
+  it('uses prod IMS on tools.aem.live, and stage IMS elsewhere', async () => {
+    imslib();
+    await (await importIms()).loadIms();
+    assert.equal(window.adobeid.environment, 'stg1');
+
+    const restore = openPage('https://tools.aem.live/tools/sitemap-admin/index.html');
+    try {
+      await (await importIms()).loadIms();
+      assert.equal(window.adobeid.environment, 'prod');
+    } finally {
+      restore();
+    }
+  });
+
   it('treats onError as non-fatal when onReady follows', async () => {
     imslib({ errorFirst: true });
     const { loadIms, getImsToken, leaveToSignIn } = await importIms();

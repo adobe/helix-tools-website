@@ -1,6 +1,6 @@
 const IMS_URL = 'https://auth.services.adobe.com/imslib/imslib.min.js';
-// TODO: switch to 'prod' once tools.aem.live is registered for darkalley in prod IMS
-const IMS_ENV = 'stg1';
+// tools.aem.live is registered with prod IMS, and localhost with stage
+const IMS_ENV = window.location.hostname === 'tools.aem.live' ? 'prod' : 'stg1';
 const IMS_CLIENT_ID = 'darkalley';
 const IMS_SCOPE = 'AdobeID,openid,additional_info.ownerOrg,additional_info.projectedProductContext,read_organizations,aem.frontend.all';
 const IO_ORIGIN = `https://cc-collab${IMS_ENV === 'prod' ? '' : '-stage'}.adobe.io`;
