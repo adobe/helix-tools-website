@@ -1,10 +1,10 @@
 /* eslint-disable no-alert */
 import { registerToolReady } from '../../scripts/scripts.js';
 import { initConfigField, updateConfig } from '../../utils/config/config.js';
-import { logResponse } from '../../blocks/console/console.js';
-import getAdminClient from '../../scripts/admin-compat.js';
+import { logMessage, logResponse } from '../../blocks/console/console.js';
+import { getAdminClientForSite } from '../../scripts/admin-compat.js';
 import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
-import { getErrorMessage, validateBranchName } from './utils.js';
+import { getErrorMessage, parseCdnFieldValue, validateBranchName } from './utils.js';
 
 const adminForm = document.getElementById('admin-form');
 const cdnForm = document.getElementById('cdn-form');
@@ -19,9 +19,10 @@ const site = document.getElementById('site');
 const org = document.getElementById('org');
 const host = document.getElementById('host');
 
-let admin;
 let originalConfig;
 let validationPassed = false;
+// `client` is pinned until the next fetch: edits to the form inputs don't retarget the save.
+let client = null;
 
 const VALIDATION_URL = 'https://admin.hlx.page/hook/byocdn-push-invalidation/';
 
@@ -99,6 +100,9 @@ const CDN_FIELDS = {
     },
     {
       name: 'secretAccessKey', type: 'password', required: true, label: 'Secret Access Key',
+    },
+    {
+      name: 'tagInvalidationEnabled', type: 'text', required: true, label: 'Tag Invalidation Enabled', hint: 'Use true if tag invalidation is enabled, else false',
     },
   ],
 };
@@ -226,17 +230,17 @@ function getFormData() {
     }
 
     CDN_FIELDS[type].forEach((field) => {
-      const value = formData.get(field.name);
-      if (field.name === 'route' && value) {
+      const value = parseCdnFieldValue(formData.get(field.name));
+      if (field.name === 'route' && typeof value === 'string' && value) {
         data[field.name] = value.split(',').map((r) => r.trim());
-      } else if (value) {
+      } else if (value || value === false) {
         data[field.name] = value;
       }
     });
   }
 
   if (host.value) {
-    data.host = host.value;
+    data.host = parseCdnFieldValue(host.value);
   }
 
   return data;
@@ -244,14 +248,14 @@ function getFormData() {
 
 function getValidationFormData() {
   const type = getSelectedCdnType();
-  const data = { type, host: host.value };
+  const data = { type, host: parseCdnFieldValue(host.value) };
 
   if (type && CDN_FIELDS[type]) {
     CDN_FIELDS[type].forEach((field) => {
       if (field.name !== 'route') {
         const input = document.getElementById(field.name);
         if (input && input.value) {
-          data[field.name] = input.value;
+          data[field.name] = parseCdnFieldValue(input.value);
         }
       }
     });
@@ -347,9 +351,19 @@ async function runValidation() {
   }
 }
 
+async function getClientOrReport() {
+  try {
+    return await getAdminClientForSite({ org: org.value, site: site.value });
+  } catch (err) {
+    logMessage(consoleBlock, 'error', ['Backend detection', `${org.value}/${site.value}`, err.message]);
+    alert(err.message);
+    return null;
+  }
+}
+
 async function saveConfig() {
-  if (!org.value || !site.value) {
-    alert('Please select an organization and site first');
+  if (!client) {
+    alert('Please fetch a site configuration first');
     return;
   }
 
@@ -365,7 +379,11 @@ async function saveConfig() {
   const branchInput = document.getElementById('branch');
   if (branchInput) branchInput.value = branchInput.value.trim();
   if (branchInput && branchInput.value) {
-    const branchError = validateBranchName(branchInput.value, site.value, org.value);
+    const branchError = validateBranchName(
+      branchInput.value,
+      client.coords.site,
+      client.coords.org,
+    );
     if (branchError) {
       alert(branchError);
       branchInput.focus();
@@ -378,10 +396,8 @@ async function saveConfig() {
 
   try {
     const result = await executeAdminRequest(
-      () => admin.config({ org: org.value, site: site.value })
-        .select('cdn/prod.json')
-        .update(JSON.stringify(cdnConfig)),
-      { org: org.value, site: site.value },
+      () => client.config().select('cdn/prod.json').update(JSON.stringify(cdnConfig)),
+      client,
     );
     if (!result) return;
     const { method, url } = result.request;
@@ -392,7 +408,6 @@ async function saveConfig() {
 }
 
 async function init() {
-  admin = await getAdminClient();
   await initConfigField();
 
   // Update URL params when org or site changes
@@ -427,10 +442,12 @@ async function init() {
       return;
     }
 
+    const fetchClient = await getClientOrReport();
+    if (!fetchClient) return;
     const result = await executeAdminRequest(async () => {
       const [aggRes, siteRes] = await Promise.all([
-        admin.config({ org: org.value }).select(`aggregated/${site.value}.json`).read(),
-        admin.config({ org: org.value, site: site.value }).read(),
+        fetchClient.aggregated().read(),
+        fetchClient.config().read(),
       ]);
       [aggRes, siteRes].forEach((r) => {
         const { method, url } = r.request;
@@ -438,7 +455,7 @@ async function init() {
       });
       const status = aggRes.status === 401 || siteRes.status === 401 ? 401 : siteRes.status;
       return { status, ok: siteRes.ok, parts: { aggRes, siteRes } };
-    }, { org: org.value, site: site.value, policy: AuthMode.PREFLIGHT_AND_RETRY });
+    }, fetchClient, { policy: AuthMode.PREFLIGHT_AND_RETRY });
 
     if (!result) return;
     const { aggRes, siteRes } = result.parts;
@@ -450,6 +467,7 @@ async function init() {
     }
 
     if (siteRes.status === 200) {
+      client = fetchClient;
       const siteConfig = await siteRes.json();
       if (siteConfig.cdn && siteConfig.cdn.prod) {
         originalConfig = siteConfig.cdn.prod;
@@ -480,8 +498,8 @@ async function init() {
               if (field.name === 'route' && Array.isArray(originalConfig[field.name])) {
                 input.value = originalConfig[field.name].join(', ');
               } else {
-                input.value = originalConfig[field.name] || aggConfig[field.name] || '';
-                if (aggConfig[field.name] && !originalConfig[field.name]) {
+                input.value = originalConfig[field.name] ?? aggConfig[field.name] ?? '';
+                if (aggConfig[field.name] != null && originalConfig[field.name] == null) {
                   input.disabled = true;
                 }
               }
@@ -497,6 +515,7 @@ async function init() {
       validationResults.setAttribute('aria-hidden', 'true');
       updateSaveButtonState();
     } else if (siteRes.status === 404) {
+      client = fetchClient;
       originalConfig = {};
       cdnForm.setAttribute('aria-hidden', 'false');
       cdnForm.removeAttribute('disabled');

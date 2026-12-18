@@ -6,13 +6,13 @@ import { executeAdminRequest } from '../../utils/admin-request.js';
  * Returns null if the user cancels login; throws on invalid config.
  * @param {string} org
  * @param {string} site
- * @param {Object} [client] - Admin client; defaults to the global one.
+ * @param {Object} [client] - Site-bound admin client; defaults to the global one.
  * @returns {Promise<{live: string, preview: string}|null>}
  */
 export async function fetchHosts(org, site, client) {
-  const admin = client || await getAdminClient();
+  const status = client ? client.status() : (await getAdminClient()).status({ org, site });
   const res = await executeAdminRequest(
-    () => admin.status({ org, site }).get('/index'),
+    () => status.get(),
     { org, site },
   );
   if (!res) return null;
@@ -71,47 +71,50 @@ export function buildDiffUrl(base, {
 }
 
 /**
- * Fetches the site's content source type from its sidekick config.
- * @param {Object} admin - Admin client for the site.
- * @param {string} org
- * @param {string} site
- * @param {boolean} h6 - Site runs on the Helix 6 API.
+ * Fetches the site's content source type from its sidekick config, or from
+ * its aggregated config when the sidekick config does not name it. The browse
+ * flow reads only the aggregated config, which its sidekick config derives from.
+ * @param {Object} admin - Site-bound admin client.
+ * @param {boolean} [browse] - Status comes from folder listings, not a bulk status job.
  * @returns {Promise<string|undefined>}
  */
-export async function fetchContentSourceType(admin, org, site, h6) {
-  try {
-    const res = await admin.sidekick({ org, site }).get(h6 ? '' : 'config.json');
-    if (!res.ok) return undefined;
-    const { contentSourceType } = await res.json();
-    return contentSourceType;
-  } catch {
-    return undefined;
-  }
+export async function fetchContentSourceType(admin, browse = false) {
+  const readJson = async (resource) => {
+    try {
+      const res = await resource.read();
+      return res.ok ? await res.json() : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const sidekick = browse ? undefined : await readJson(admin.sidekick());
+  return sidekick?.contentSourceType
+    || (await readJson(admin.aggregated()))?.content?.source?.type;
 }
 
 /**
- * Whether the admin API reports source last-modified dates for a bulk status
- * listing of the given content source type. Without a listing, a missing
- * source date does not mean the document was deleted from the source.
+ * Whether status results include source last-modified dates for the given
+ * content source type. Without a listing, a missing source date does not mean
+ * the document was deleted from the source.
  * @param {string} [contentSourceType]
- * @param {boolean} h6 - Site runs on the Helix 6 API.
+ * @param {boolean} browse - Status comes from folder listings, not a bulk status job.
  * @returns {boolean}
  */
-export function hasSourceListing(contentSourceType, h6) {
+export function hasSourceListing(contentSourceType, browse) {
   if (!contentSourceType) return true;
-  if (h6) return contentSourceType === 'sourcebus';
+  if (browse) return contentSourceType === 'sourcebus';
   return ['google', 'onedrive'].includes(contentSourceType);
 }
 
 /**
- * Whether source dates must be looked up per page: H6 has no source listing
- * for Google Drive or OneDrive (or when the source type is unknown).
+ * Whether source dates must be looked up per page: folder listings have no
+ * source dates for Google Drive or OneDrive (or when the source type is unknown).
  * @param {string} [contentSourceType]
- * @param {boolean} h6 - Site runs on the Helix 6 API.
+ * @param {boolean} browse - Status comes from folder listings, not a bulk status job.
  * @returns {boolean}
  */
-export function needsSourceLookup(contentSourceType, h6) {
-  return h6 && !['sourcebus', 'markup'].includes(contentSourceType);
+export function needsSourceLookup(contentSourceType, browse) {
+  return browse && !['sourcebus', 'markup'].includes(contentSourceType);
 }
 
 /**
@@ -163,4 +166,18 @@ export function classifySequenceStatus(edit, preview, publish, {
   }
   const inSequence = editDate <= previewDate && previewDate <= publishDate;
   return { label: inSequence ? 'Current' : 'Pending changes', modifier: 'positive' };
+}
+
+/**
+ * Returns the CSV value of a results table cell. Dates become full date
+ * strings; a source that has not been checked yet exports as `Unknown`.
+ * @param {HTMLElement} cell
+ * @returns {string}
+ */
+export function csvCellValue(cell) {
+  if (cell.querySelector('.check-source, .source-checking')) return 'Unknown';
+  const link = cell.querySelector('a');
+  const text = link ? link.textContent : cell.textContent;
+  if (link || text.includes(':')) return new Date(text).toString();
+  return text;
 }

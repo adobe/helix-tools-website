@@ -2,6 +2,14 @@ const EMAIL_PATTERN = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}
 const IMS_GROUP_PATTERN = /^([a-f0-9]{24})(?:@adobeorg)?\s*\/\s*(.+)$/i;
 
 /**
+ * @param {{type?: string, url?: string}|null} [source]
+ * @returns {boolean}
+ */
+export function supportsImsGroups(source) {
+  return source?.type === 'sourcebus' || !!source?.url?.startsWith('https://api.aem.live/');
+}
+
+/**
  * Normalize a user identifier. IMS groups become `ORG_ID/group`.
  * @param {string} value
  * @returns {string}

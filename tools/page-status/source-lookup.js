@@ -10,16 +10,12 @@ function statusError(status) {
 
 /**
  * Looks up the source of one page via the Helix 6 status API.
- * @param {Object} admin - H6 admin client.
- * @param {string} org
- * @param {string} site
+ * @param {Object} admin - Site-bound H6 admin client.
  * @param {string} path - Web path.
  * @returns {Promise<{lastModified: string}|{missing: true}>}
  */
-export async function lookupSource(admin, org, site, path) {
-  const res = await admin.raw('GET', `/${org}/sites/${site}/status${path}`, null, {
-    params: { editUrl: 'auto' },
-  });
+export async function lookupSource(admin, path) {
+  const res = await admin.status().get(path, { params: { editUrl: 'auto' } });
   if (!res.ok) throw statusError(res.status);
   const { edit = {} } = await res.json();
   if (edit.status === 404) return { missing: true };
@@ -29,21 +25,19 @@ export async function lookupSource(admin, org, site, path) {
 
 /**
  * Looks up the sources of many pages with bounded concurrency.
- * @param {Object} admin - H6 admin client.
- * @param {string} org
- * @param {string} site
+ * @param {Object} admin - Site-bound H6 admin client.
  * @param {string[]} paths - Web paths.
  * @param {Object} opts
  * @param {(path: string, result?: Object, error?: Error) => void} opts.onResult
  * @param {{aborted: boolean}} [opts.signal] - Stops starting new lookups once aborted.
  * @returns {Promise<void>}
  */
-export async function lookupAll(admin, org, site, paths, { onResult, signal }) {
+export async function lookupAll(admin, paths, { onResult, signal }) {
   const limit = createLimiter(CONCURRENCY);
   await Promise.all(paths.map((path) => limit(async () => {
     if (signal?.aborted) return;
     try {
-      onResult(path, await lookupSource(admin, org, site, path));
+      onResult(path, await lookupSource(admin, path));
     } catch (error) {
       onResult(path, undefined, error);
     }

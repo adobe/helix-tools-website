@@ -38,12 +38,17 @@ async function fetchHosts(org, site) {
 }
 
 async function submitJob() {
+  const status = statusAdmin.status({ org: ORG, site: SITE });
+  if (typeof status.update !== 'function') {
+    STATUS.textContent = 'The orphaned pages report is not supported on Helix 6 sites.';
+    return null;
+  }
   try {
     const body = JSON.stringify({
       paths: ['/*'],
       select: ['edit', 'preview', 'live'],
     });
-    const res = await statusAdmin.status({ org: ORG, site: SITE }).update('/*', body);
+    const res = await status.update('/*', body);
     if (!res.ok) throw res;
     const json = await res.json();
     if (!json.job || json.job.state !== 'created') {
@@ -93,11 +98,11 @@ function displayJobDetails() {
 
 async function unpublishOrphanedPages(paths) {
   console.log('Unpublishing', paths);
-  const body = JSON.stringify({ paths, delete: true });
-  const liveRes = await admin.live({ org: ORG, site: SITE }).update('/*', body);
+  const payload = { paths, delete: true };
+  const liveRes = await admin.live({ org: ORG, site: SITE }).bulk(payload);
   if (!liveRes.ok) throw liveRes;
   const liveJson = await liveRes.json();
-  const previewRes = await admin.preview({ org: ORG, site: SITE }).update('/*', body);
+  const previewRes = await admin.preview({ org: ORG, site: SITE }).bulk(payload);
   if (!previewRes.ok) throw previewRes;
   const previewJson = await previewRes.json();
   console.log('Unpublished', liveJson, previewJson);

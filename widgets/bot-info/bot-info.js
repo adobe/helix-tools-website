@@ -1,13 +1,17 @@
 import { toClassName, loadCSS } from '../../scripts/aem.js';
 import admin from '../../scripts/helix-admin.js';
 import decorateConsole, { logResponse, logMessage } from '../../blocks/console/console.js';
-import { parseUsersFromAccessConfig, buildAccessConfig } from '../../utils/users/users.js';
-import { createUserRow, collectUsers, userRowErrors } from '../../utils/users/user-row.js';
+import { parseUsersFromAccessConfig, buildAccessConfig, supportsImsGroups } from '../../utils/users/users.js';
+import {
+  createUserRow, collectUsers, userRowErrors, setUserRowImsGroups,
+} from '../../utils/users/user-row.js';
 import {
   CONTENT_SOURCE_KINDS,
   detectContentSourceKind,
   buildContentSource,
   contentSourceChanged,
+  installsContent,
+  describeContentInstall,
   diffOrgUsers,
   validateContentSelection,
   usersError,
@@ -140,12 +144,36 @@ async function loadConfig(api, { org, site, newOrg }, consoleBlock) {
   };
 }
 
+/**
+ * Read the current content-source selection from the form. DA is the default
+ * with a fixed URL; the advanced options override it.
+ *
+ * @returns {{kind: string, contentUrl: string, suffix: string}}
+ */
+function readContentSelection(widget, org, site) {
+  const useDifferent = widget.querySelector('.bot-info-advanced-check').checked;
+  const kind = useDifferent ? widget.querySelector('.bot-info-content-type').value : 'da';
+  const contentUrl = useDifferent
+    ? widget.querySelector('.bot-info-content-url').value.trim()
+    : `https://content.da.live/${org}/${site}/`;
+  const suffix = widget.querySelector('.bot-info-content-suffix').value.trim();
+  return { kind, contentUrl, suffix };
+}
+
 /** Render the editable user/content fields into the wizard form. */
 function renderForm(widget, config, {
   org, site, user, url, newOrg,
 }) {
   const orgList = widget.querySelector('.bot-info-user-list[data-scope="org"]');
   const siteList = widget.querySelector('.bot-info-user-list[data-scope="site"]');
+  const selectedSourceSupportsImsGroups = () => {
+    const { kind, contentUrl, suffix } = readContentSelection(widget, org, site);
+    return supportsImsGroups(buildContentSource(contentUrl, kind, suffix));
+  };
+  const updateUserMessaging = () => {
+    const imsGroups = selectedSourceSupportsImsGroups();
+    widget.querySelectorAll('.user-row').forEach((row) => setUserRowImsGroups(row, imsGroups));
+  };
 
   if (newOrg) {
     setHidden(widget.querySelector('.bot-info-org-users'), false);
@@ -165,7 +193,9 @@ function renderForm(widget, config, {
   widget.querySelectorAll('.bot-info-add-user').forEach((btn) => {
     const list = btn.dataset.scope === 'org' ? orgList : siteList;
     btn.addEventListener('click', () => {
-      const row = createUserRow({ roles: ['admin'] });
+      const row = createUserRow({ roles: ['admin'] }, {
+        imsGroups: selectedSourceSupportsImsGroups(),
+      });
       list.append(row);
       row.querySelector('.user-row-email').focus();
     });
@@ -217,6 +247,7 @@ function renderForm(widget, config, {
     setHidden(advanced, !on);
     setHidden(daDefault, on);
     updateUrlField();
+    updateUserMessaging();
   };
 
   // prefill from the existing content source, opening "advanced" for non-DA
@@ -244,24 +275,9 @@ function renderForm(widget, config, {
     updateSuffix();
     updatePlaceholder();
     updateUrlField();
+    updateUserMessaging();
   });
-}
-
-/**
- * Read the current content-source selection from the form. DA is the default
- * with a fixed URL; the advanced options override it. Shared by the review step
- * and the save so both reflect the same live form state.
- *
- * @returns {{kind: string, contentUrl: string, suffix: string}}
- */
-function readContentSelection(widget, org, site) {
-  const useDifferent = widget.querySelector('.bot-info-advanced-check').checked;
-  const kind = useDifferent ? widget.querySelector('.bot-info-content-type').value : 'da';
-  const contentUrl = useDifferent
-    ? widget.querySelector('.bot-info-content-url').value.trim()
-    : `https://content.da.live/${org}/${site}/`;
-  const suffix = widget.querySelector('.bot-info-content-suffix').value.trim();
-  return { kind, contentUrl, suffix };
+  urlInput.addEventListener('input', updateUserMessaging);
 }
 
 /**
@@ -318,6 +334,42 @@ async function submitConfig(api, widget, config, { org, site, newOrg }, consoleB
   return {
     orgUsers, siteUsers, contentUrl, contentKind: kind,
   };
+}
+
+/**
+ * Install the initial content for the site. A dry run first checks whether the
+ * content already exists, in which case the installation is skipped. Must run
+ * before the setup api key is revoked, as it authenticates with it.
+ * Best-effort: never throws, so the api key is always revoked afterwards, even
+ * when the installation failed.
+ *
+ * @returns {Promise<object|null>} the parsed response, or null on failure
+ */
+async function installContent(api, { org, site }, consoleBlock) {
+  const warn = (detail) => logMessage(consoleBlock, 'warning', ['setup', `Could not install content: ${detail}`, '']);
+  const hook = `/hook/github/install-content/${org}/${site}`;
+  try {
+    const dryRun = await logged(consoleBlock, api.raw('POST', hook, null, { params: { dryRun: 'true' } }));
+    if (dryRun?.status === 200) {
+      const dryRunResult = await dryRun.json().catch(() => ({}));
+      if (dryRunResult.status === 'skipped') {
+        logMessage(consoleBlock, 'info', ['setup', 'Content already exists, skipping content installation', '']);
+        return dryRunResult;
+      }
+    }
+    const res = await logged(consoleBlock, api.raw('POST', hook));
+    if (!res?.ok) {
+      warn(res?.error || res?.status || 'network error');
+      return null;
+    }
+    const result = await res.json().catch(() => ({}));
+    const files = Array.isArray(result.files) && result.files.length ? ` (${result.files.join(', ')})` : '';
+    logMessage(consoleBlock, 'info', ['setup', `Content installation: ${result.status || 'done'}${files}`, '']);
+    return result;
+  } catch (error) {
+    warn(error.message);
+    return null;
+  }
 }
 
 /**
@@ -390,6 +442,10 @@ function renderDidList(widget, { org, site }, summary) {
     ? kind.label
     : `${summary.contentUrl}${kind ? ` (${kind.label})` : ''}`;
   addItem(`Set the content source to ${contentSource}.`);
+  if (summary.contentInstall) {
+    const li = addItem(describeContentInstall(summary.contentInstall.result));
+    if (!summary.contentInstall.result) li.classList.add('bot-info-did-warning');
+  }
   addItem('Started AEM Code Sync for your GitHub repository.');
 }
 
@@ -697,6 +753,11 @@ export default async function decorate(widget) {
       logMessage(consoleBlock, 'info', ['setup', 'Saving configuration…', '']);
       try {
         const summary = await submitConfig(api, widget, config, ctx, consoleBlock);
+        if (installsContent(summary.contentKind)) {
+          submitBtn.textContent = 'Installing content…';
+          logMessage(consoleBlock, 'info', ['setup', 'Installing content…', '']);
+          summary.contentInstall = { result: await installContent(api, ctx, consoleBlock) };
+        }
         // revoke the one-time setup key now that the config is saved, then
         // drop the stored credentials
         await deleteApiKey(api, ctx, tokenId, consoleBlock);

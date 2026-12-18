@@ -1,5 +1,5 @@
 import { registerToolReady } from '../../scripts/scripts.js';
-import getAdminClient, { getAdminClientForSite, isHelix6 } from '../../scripts/admin-compat.js';
+import getAdminClient, { getAdminClientForSite } from '../../scripts/admin-compat.js';
 import { decorateIcons } from '../../scripts/aem.js';
 import { initConfigField } from '../../utils/config/config.js';
 import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
@@ -10,6 +10,7 @@ import {
   fetchHosts,
   fetchContentSourceType,
   hasSourceListing,
+  csvCellValue,
   needsSourceLookup,
   buildDiffUrl,
 } from './utils.js';
@@ -469,7 +470,10 @@ function setRowSource(row, state, result, error) {
   if (state === 'pending') {
     sourceCell.append(buildCheckSourceButton('Check'));
   } else if (state === 'checking') {
-    sourceCell.textContent = 'Checking…';
+    const checking = document.createElement('span');
+    checking.className = 'source-checking';
+    checking.textContent = 'Checking…';
+    sourceCell.append(checking);
   } else if (state === 'error') {
     sourceCell.append(buildCheckSourceButton('Retry', `Source lookup failed (${error?.status || 'error'})`));
   } else {
@@ -495,7 +499,7 @@ async function checkRowSource(row) {
   if (!resource) return;
   setRowSource(row, 'checking');
   try {
-    const result = await lookupSource(lookup.admin, lookup.org, lookup.site, resource.path);
+    const result = await lookupSource(lookup.admin, resource.path);
     if (lookup === sourceLookup) setRowSource(row, 'done', result);
   } catch (error) {
     if (lookup === sourceLookup) setRowSource(row, 'error', undefined, error);
@@ -534,7 +538,7 @@ async function checkAllSources() {
   lookup.running = true;
   lookup.signal = { aborted: false };
   updateCheckSourcesButton();
-  await lookupAll(lookup.admin, lookup.org, lookup.site, [...byPath.keys()], {
+  await lookupAll(lookup.admin, [...byPath.keys()], {
     signal: lookup.signal,
     onResult: (path, result, error) => {
       if (lookup !== sourceLookup) return;
@@ -555,18 +559,19 @@ let statusAdmin;
 let browseFolder;
 
 /**
- * Resolves the admin client, backend and status options for a site.
+ * Resolves the admin client, status flow and status options for a site.
+ * Without a bulk status job, status comes from folder listings.
  * @param {string} org
  * @param {string} site
- * @returns {Promise<{admin: Object, h6: boolean, hosts: Object|null, sourceType: string}>}
+ * @returns {Promise<{admin: Object, browse: boolean, hosts: Object|null, sourceType: string}>}
  */
 async function resolveSite(org, site) {
-  const h6 = await isHelix6({ org, site });
   const admin = await getAdminClientForSite({ org, site });
+  const browse = typeof admin.status().update !== 'function';
   const hosts = await fetchHosts(org, site, admin);
-  const sourceType = hosts ? await fetchContentSourceType(admin, org, site, h6) : undefined;
+  const sourceType = hosts ? await fetchContentSourceType(admin, browse) : undefined;
   return {
-    admin, h6, hosts, sourceType,
+    admin, browse, hosts, sourceType,
   };
 }
 
@@ -740,9 +745,9 @@ async function runFromParams(search) {
       let preview;
       try {
         setupJob(FORM, FORM.querySelector('button'));
-        const { h6, hosts, sourceType } = await resolveSite(org, site);
+        const { browse, hosts, sourceType } = await resolveSite(org, site);
         if (!hosts) return;
-        if (h6) {
+        if (browse) {
           const error = new Error();
           error.status = 'Job';
           throw error;
@@ -798,11 +803,11 @@ async function init() {
     try {
       setupJob(target, submitter);
       const {
-        admin: siteAdmin, h6, hosts, sourceType,
+        admin: siteAdmin, browse, hosts, sourceType,
       } = await resolveSite(org, site);
       if (!hosts) return;
       ({ preview } = hosts);
-      if (h6) {
+      if (browse) {
         removeJobParam();
         await runAndDisplayBrowse(siteAdmin, org, site, path, hosts, sourceType);
         return;
@@ -838,22 +843,7 @@ async function init() {
       // Stores each csv row data
       const csvrow = [];
       for (let j = 0; j < cols.length; j += 1) {
-        // Get the text data of each cell of
-        // a row and push it to csvrow
-
-        if (cols[j].querySelector('a')) {
-          // eslint-disable-next-line prefer-destructuring
-          const textContent = cols[j].querySelector('a').textContent;
-          const date = new Date(textContent);
-          csvrow.push(date.toString());
-        } else {
-          // eslint-disable-next-line prefer-destructuring
-          const textContent = cols[j].textContent;
-          if (textContent.includes(':')) {
-            const date = new Date(textContent);
-            csvrow.push(date.toString());
-          } else csvrow.push(cols[j].textContent);
-        }
+        csvrow.push(csvCellValue(cols[j]));
       }
 
       // Combine each column value with comma
