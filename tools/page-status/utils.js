@@ -53,6 +53,24 @@ export function validatePath(path) {
 }
 
 /**
+ * Builds the Content Diff URL for status results: the status job on Helix 5,
+ * the listed folder on Helix 6, which has no bulk status job.
+ * @param {string|URL} base - URL of the page status tool.
+ * @param {{org: string, site: string, job?: string|null, folder?: string}} opts
+ * @returns {URL}
+ */
+export function buildDiffUrl(base, {
+  org, site, job, folder,
+}) {
+  const url = new URL('./diff.html', base);
+  url.searchParams.set('org', org);
+  url.searchParams.set('site', site);
+  if (job) url.searchParams.set('job', job);
+  else url.searchParams.set('folder', folder);
+  return url;
+}
+
+/**
  * Fetches the site's content source type from its sidekick config, or from
  * its aggregated config when the sidekick config does not name it. The browse
  * flow reads only the aggregated config, which its sidekick config derives from.
