@@ -445,22 +445,10 @@ describe('utils/ims', () => {
       document.querySelector('dialog.ims-sign-in-dialog button').click();
     }
 
-    it('opens no sign-in with a fresh token', async () => {
-      imslib({ token: 'token-1', expire: new Date(Date.now() + 24 * HOUR) });
+    it('opens no sign-in with a token, even one that expires within the hour', async () => {
+      imslib({ token: 'token-1', expire: new Date(Date.now() + HOUR / 2) });
       assert.equal(await (await importIms()).ensureSignedIn(), true);
       assert.equal(open.mock.callCount(), 0);
-    });
-
-    it('opens the sign-in when the token expires soon, keeping it if cancelled', async () => {
-      const adobeIMS = imslib({ token: 'token-1', expire: new Date(Date.now() + 24 * HOUR) });
-      const { requireSignIn, ensureSignedIn } = await importIms();
-      await requireSignIn();
-      // the page stays open until the token expires within the hour
-      adobeIMS.expire = new Date(Date.now() + HOUR / 2);
-      const signedIn = ensureSignedIn();
-      await cancelSignIn();
-      assert.equal(await signedIn, true);
-      assert.equal(open.mock.callCount(), 1);
     });
 
     it('is not signed in without a token when the sign-in is cancelled', async () => {
@@ -519,15 +507,20 @@ describe('utils/ims', () => {
       }
     });
 
-    it('also leaves with a token that expires within the hour, and stays with a fresh one', async () => {
-      const restore = openPage(TOOL);
+    it('comes back and stays with a token that expires within the hour, as IMS may issue', async () => {
+      const restore = openPage('http://localhost:3000/utils/ims-sign-in.html');
       try {
-        imslib({ token: 'token-1', expire: new Date(Date.now() + HOUR - 1000) });
-        (await importIms()).requireSignIn();
-        await settle();
+        document.body.innerHTML = '<main><p class="ims-sign-in-status"></p></main>';
+        window.sessionStorage.setItem('ims-sign-in-return', TOOL);
+        // back from the silent sign-in
+        window.sessionStorage.setItem('ims-sign-in-stage', 'silent');
+        const back = imslib({ token: 'token-1', expire: new Date(Date.now() + HOUR / 2) });
+        await runSignInPage();
+        assert.equal(back.signIn.mock.callCount(), 0);
         assert.equal(countNavigations(error), 1);
 
-        imslib({ token: 'token-2', expire: new Date(Date.now() + 24 * HOUR) });
+        // the page it came back to
+        imslib({ token: 'token-1', expire: new Date(Date.now() + HOUR / 2) });
         await (await importIms()).requireSignIn();
         assert.equal(countNavigations(error), 1);
       } finally {

@@ -5,8 +5,6 @@ const IMS_CLIENT_ID = 'darkalley';
 const IMS_SCOPE = 'AdobeID,openid,additional_info.ownerOrg,read_organizations,aem.frontend.all';
 const IO_ORIGIN = `https://cc-collab${IMS_ENV === 'prod' ? '' : '-stage'}.adobe.io`;
 const IMS_TIMEOUT = 5000;
-// a task started now must not outlive the token
-const MIN_TOKEN_VALIDITY = 60 * 60 * 1000;
 // setTimeout's maximum delay
 const MAX_DELAY = 2 ** 31 - 1;
 const SIGN_IN_PAGE = '/utils/ims-sign-in.html';
@@ -160,15 +158,7 @@ export function loadIms() {
 }
 
 /**
- * @returns {boolean} true if the IMS token stays valid for at least another hour
- */
-function isImsTokenFresh() {
-  const { token, expire } = window.adobeIMS?.getAccessToken() ?? {};
-  return !!token && expire - Date.now() >= MIN_TOKEN_VALIDITY;
-}
-
-/**
- * Leaves to sign in on page load if the IMS token is missing or expires within the hour.
+ * Leaves to sign in on page load without an IMS token.
  * Skipped on pages with `<meta name="ims-login" content="false">`, in frames (IMS refuses
  * them) and without imslib.
  * @returns {Promise<void>} never resolves while the page leaves to sign in
@@ -182,7 +172,7 @@ export function requireSignIn() {
       return;
     }
     signsInOnLoad = true;
-    if (isImsTokenFresh()) return;
+    if (getImsToken()) return;
     leaveToSignIn();
     await new Promise(() => {});
   })();
@@ -235,9 +225,7 @@ export function signIn() {
       }, SIGN_IN_POLL_INTERVAL);
     };
     // the token arrives via localStorage even if the tab can't close itself or be watched
-    const onSignedIn = () => {
-      if (isImsTokenFresh()) dialog.close();
-    };
+    const onSignedIn = () => dialog.close();
     window.addEventListener('ims-signed-in', onSignedIn);
     // signed in, the tab closed, or Cancel or Esc
     dialog.addEventListener('close', () => {
@@ -248,7 +236,7 @@ export function signIn() {
       signingIn = undefined;
       dialog.remove();
       announceTokenChange();
-      resolve(isImsTokenFresh());
+      resolve(!!getImsToken());
     });
     // browsers only open a tab right after a click
     if (window.navigator.userActivation?.isActive === false) {
@@ -264,15 +252,14 @@ export function signIn() {
 }
 
 /**
- * Opens the Adobe sign-in unless the IMS token is fresh.
+ * Opens the Adobe sign-in unless signed in.
  * @returns {Promise<boolean>} true if signed in
  */
 export async function ensureSignedIn() {
   const imsReady = await waitForIms();
-  if (isImsTokenFresh()) return true;
+  if (getImsToken()) return true;
   if (!imsReady) return false;
-  // a token that expires soon still works if the user cancels
-  return await signIn() || !!getImsToken();
+  return signIn();
 }
 
 /**
@@ -318,7 +305,7 @@ export async function runSignInPage() {
   }
   // IMS reloads this page after each step
   const stage = window.sessionStorage.getItem(SIGN_IN_STAGE);
-  if (isImsTokenFresh()) {
+  if (getImsToken()) {
     window.sessionStorage.removeItem(SIGN_IN_STAGE);
     if (returnTo) {
       window.sessionStorage.removeItem(SIGN_IN_RETURN);
