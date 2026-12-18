@@ -110,6 +110,12 @@ function createAdmin(defaults = {}) {
       if (body !== undefined && body !== null) {
         init.body = body;
         init.contentType = deriveContentType(url);
+        // `text: true` marks the body as raw file content. H6 rejects text/plain and the stored
+        // `{ txt }` for it (400 "missing body") and accepts `{ body: <text> }` as JSON.
+        if (opts?.text) {
+          init.body = JSON.stringify({ body });
+          init.contentType = 'application/json';
+        }
       }
       return request(init);
     };

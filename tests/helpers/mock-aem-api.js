@@ -64,6 +64,20 @@ function newUserValidator() {
   return validators.get('new-user');
 }
 
+// SPEC GAP: the spec only describes the stored `robots` config (`{ txt }`). H6 also takes a site
+// or profile `robots.txt` write as raw file content in `{ body: <text> }` (JSON), stored as `txt`.
+function rawFileBodyValidator() {
+  if (!validators.has('raw-file-body')) {
+    validators.set('raw-file-body', ajv.compile({
+      type: 'object',
+      properties: { body: { type: 'string' } },
+      required: ['body'],
+      additionalProperties: false,
+    }));
+  }
+  return validators.get('raw-file-body');
+}
+
 // The suffix (`.json`, `.txt`) is stripped as the H5 client does; the spec does not say
 // whether H6 accepts it.
 function configSegments(path) {
@@ -90,6 +104,8 @@ function checkConfigPath(template, path, method, body) {
     return { status: 404, reason: `config path "${label}" cannot be resolved in the ${parent} config` };
   }
   if (!WRITE_METHODS.includes(method) || body === undefined) return null;
+  const isRobotsTxt = decodeURIComponent(path) === 'robots.txt';
+  if (isRobotsTxt && rawFileBodyValidator()(body)) return null;
   const isNewUser = parent === 'org' && label === 'users' && !Array.isArray(body);
   const validate = isNewUser ? newUserValidator() : validatorFor(parent, segments, node);
   if (validate(body)) return null;
@@ -152,7 +168,9 @@ function readBody(init) {
  *   org/site/profile config schema, nested segments must resolve through it, and write bodies are
  *   validated against that property's schema. Failures are recorded in `violations` (404/400).
  *   SPEC GAP rules (behavior the spec does not describe): a single user POSTed to org `users` is
- *   validated without `id` (assigned server-side), and `users/{id}` addresses one org user.
+ *   validated without `id` (assigned server-side), `users/{id}` addresses one org user, and a
+ *   site or profile `robots.txt` write also accepts raw file content as `{ body: string }`
+ *   (stored as `txt`); any other body is validated against the stored `robots` schema.
  * - Other request and response bodies are NOT schema-validated.
  *
  * @example

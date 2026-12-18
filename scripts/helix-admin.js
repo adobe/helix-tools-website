@@ -146,6 +146,8 @@ function createAdmin(defaults = {}) {
    * @param {string} url
    */
   function bindConfig(url) {
+    // `opts.text` (raw file content) needs no encoding on H5: the body is sent as is, with the
+    // content-type derived from the file extension (text/plain for robots.txt).
     const write = (method, body, opts) => {
       const init = { method, url, params: opts?.params };
       if (body !== undefined && body !== null) {

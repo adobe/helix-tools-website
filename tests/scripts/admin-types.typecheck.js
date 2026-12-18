@@ -31,6 +31,8 @@ export function checkUnboundClient(client) {
 export function checkBoundClient(client) {
   client.status().get('/guide');
   client.config().select('cdn.json').read();
+  client.config().select('robots.txt').update('User-agent: *', { text: true });
+  client.config().select('robots.txt').create('User-agent: *', { text: true, params: { a: 'b' } });
   client.aggregated().read();
   client.withRequestInit({ credentials: 'include' }).pinVersion('v1').preview().bulk({
     paths: ['/guide'],
@@ -41,6 +43,8 @@ export function checkBoundClient(client) {
   client.status({ org: 'another', site: 'site' });
   // @ts-expect-error Bound config cannot select another configuration scope.
   client.config({ org: 'another' });
+  // @ts-expect-error Only writes take the raw file content marker.
+  client.config().select('robots.txt').read({ text: true });
   // @ts-expect-error Bound coordinates are read-only.
   client.coords.site = 'another';
   // @ts-expect-error The exposed coordinate object cannot be replaced.
