@@ -28,3 +28,17 @@ export const AUTH_STATUS_MAP = {
     color: 'orange',
   },
 };
+
+// All roles of the Admin API, from the fewest permissions to the most.
+// See https://www.aem.live/docs/authentication-setup-authoring (Roles).
+export const API_KEY_ROLES = [
+  { id: 'view', label: 'View', description: 'Read-only access' },
+  { id: 'config', label: 'Config', description: 'Read the redacted configuration' },
+  { id: 'basic_author', label: 'Basic author', description: 'Preview content, reindex and purge the cache; no code changes' },
+  { id: 'basic_publish', label: 'Basic publish', description: 'Basic author, plus publish and unpublish content' },
+  { id: 'author', label: 'Author', description: 'Read/write content' },
+  { id: 'publish', label: 'Publish', description: 'Preview, publish, and unpublish content' },
+  { id: 'develop', label: 'Develop', description: 'Author, plus forced code deletion; cannot publish content' },
+  { id: 'config_admin', label: 'Config admin', description: 'Publish, plus read and update the configuration' },
+  { id: 'admin', label: 'Admin', description: 'Full access' },
+];
