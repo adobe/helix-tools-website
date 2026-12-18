@@ -13,6 +13,7 @@ import {
   addAccessSecretId,
   removeAccessSecretId,
   validateSecretName,
+  renderManageItem,
 } from '../../../tools/site-admin/helpers/utils.js';
 
 describe('site-admin:utils.js', () => {
@@ -449,6 +450,51 @@ describe('site-admin:utils.js', () => {
 
     it('rejects a name when existing secrets could not be loaded', () => {
       assert.match(validateSecretName('qa', null), /could not be loaded/);
+    });
+  });
+
+  describe('renderManageItem', () => {
+    const options = { iconName: 'key', showExpiration: true };
+
+    it('shows the description and the roles of an API key', () => {
+      const html = renderManageItem({
+        id: 'BtbM9b',
+        description: 'CI/CD pipeline key',
+        roles: ['admin'],
+        created: '2026-11-23T10:00:00.000Z',
+        expiration: '2099-11-23T10:00:00.000Z',
+      }, options);
+      assert.match(html, /<span class="item-id">BtbM9b<\/span>/);
+      assert.match(html, /<span class="item-details">CI\/CD pipeline key · admin<\/span>/);
+      assert.match(html, /Created /);
+      assert.match(html, /Expires /);
+    });
+
+    it('lists several roles', () => {
+      const html = renderManageItem({ id: 'k1', roles: ['view', 'config'] }, options);
+      assert.match(html, /<span class="item-details">view, config<\/span>/);
+    });
+
+    it('shows only the roles when there is no description', () => {
+      const html = renderManageItem({ id: 'k1', roles: ['publish'] }, options);
+      assert.match(html, /<span class="item-details">publish<\/span>/);
+    });
+
+    it('escapes the description and the roles', () => {
+      const html = renderManageItem({
+        id: 'k1',
+        description: '<img src=x onerror=alert(1)>',
+        roles: ['<b>admin</b>'],
+      }, options);
+      assert.ok(!html.includes('<img'));
+      assert.ok(!html.includes('<b>'));
+      assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt; · &lt;b&gt;admin&lt;\/b&gt;/);
+    });
+
+    it('shows no details for an item without a description or roles, like a secret', () => {
+      const html = renderManageItem({ id: 'cdn', created: '2026-11-23T10:00:00.000Z' }, { iconName: 'lock' });
+      assert.ok(!html.includes('item-details'));
+      assert.match(html, /<span class="item-id">cdn<\/span>/);
     });
   });
 });

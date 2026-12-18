@@ -4,7 +4,7 @@ import getAdminClient from '../../../scripts/admin-compat.js';
 import { executeAdminRequest } from '../../../utils/admin-request.js';
 import escapeHtml from '../../../utils/html.js';
 import {
-  icon, showToast, formatDate, isExpired, buildSiteConfig,
+  icon, showToast, formatDate, renderManageItem, buildSiteConfig,
   getAccessScope, getAccessSecretIds, buildAccess, addAccessSecretId, removeAccessSecretId,
   validateSecretName,
 } from './utils.js';
@@ -768,28 +768,7 @@ const openManageItemsModal = async (siteName, orgValue, config) => {
 
   const itemsList = container.querySelector('.items-list');
 
-  const renderItem = (item) => {
-    const expired = showExpiration && isExpired(item.expiration);
-    const dates = [];
-    if (item.created) dates.push(`Created ${formatDate(item.created)}`);
-    if (showExpiration && item.expiration) {
-      dates.push(`${expired ? 'Expired' : 'Expires'} ${formatDate(item.expiration)}`);
-    }
-    return `
-      <div class="item-row ${expired ? 'expired' : ''}" data-id="${item.id}">
-        <div class="item-info">
-          <span class="item-icon">${icon(iconName)}</span>
-          <span class="item-id">${item.id}</span>
-          ${dates.length ? `<span class="item-dates">${dates.join(' · ')}</span>` : ''}
-        </div>
-        <div class="item-actions">
-          ${expired ? '<span class="expired-label">Expired</span>' : ''}
-          ${item.siteAccess ? '<span class="access-label" title="Grants access to the protected site">Site access</span>' : ''}
-          <button type="button" class="icon-btn delete-btn" title="Delete">${icon('trash')}</button>
-        </div>
-      </div>
-    `;
-  };
+  const renderItem = (item) => renderManageItem(item, { iconName, showExpiration });
 
   let currentItems = null;
   const loadItems = async () => {

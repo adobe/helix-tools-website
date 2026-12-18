@@ -1,4 +1,6 @@
 import { PSI_STORAGE_KEY, FAVORITES_STORAGE_KEY } from './constants.js';
+import escapeHtml from '../../../utils/html.js';
+import { icon } from '../../../utils/card-ui/card-ui.js';
 
 // Re-export shared utilities from card-ui
 export { loadIcon, icon, showToast } from '../../../utils/card-ui/card-ui.js';
@@ -95,6 +97,42 @@ export const getScoreClass = (score) => {
 export const isExpired = (expirationDate) => {
   if (!expirationDate) return false;
   return new Date(expirationDate) < new Date();
+};
+
+/**
+ * Renders one row of the Manage dialogs (API keys, secrets).
+ * Shows the optional description and roles of the item next to its id.
+ * @param {Object} item The item, with `id` and optionally `description`, `roles`, `created`,
+ *   `expiration` and `siteAccess`
+ * @param {Object} options
+ * @param {string} options.iconName Name of the icon shown in front of the id
+ * @param {boolean} [options.showExpiration] Whether to show and check the expiration date
+ * @returns {string} The HTML of the row
+ */
+export const renderManageItem = (item, { iconName, showExpiration }) => {
+  const expired = showExpiration && isExpired(item.expiration);
+  const dates = [];
+  if (item.created) dates.push(`Created ${formatDate(item.created)}`);
+  if (showExpiration && item.expiration) {
+    dates.push(`${expired ? 'Expired' : 'Expires'} ${formatDate(item.expiration)}`);
+  }
+  const roles = Array.isArray(item.roles) ? item.roles.join(', ') : item.roles;
+  const details = [item.description, roles].filter(Boolean).map(escapeHtml).join(' · ');
+  return `
+      <div class="item-row ${expired ? 'expired' : ''}" data-id="${item.id}">
+        <div class="item-info">
+          <span class="item-icon">${icon(iconName)}</span>
+          <span class="item-id">${item.id}</span>
+          ${details ? `<span class="item-details">${details}</span>` : ''}
+          ${dates.length ? `<span class="item-dates">${dates.join(' · ')}</span>` : ''}
+        </div>
+        <div class="item-actions">
+          ${expired ? '<span class="expired-label">Expired</span>' : ''}
+          ${item.siteAccess ? '<span class="access-label" title="Grants access to the protected site">Site access</span>' : ''}
+          <button type="button" class="icon-btn delete-btn" title="Delete">${icon('trash')}</button>
+        </div>
+      </div>
+    `;
 };
 
 export const buildSiteConfig = (
