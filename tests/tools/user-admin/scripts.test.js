@@ -84,6 +84,8 @@ describe('user-admin:user-admin.js', () => {
     // Site loads also read inherited access; tests override these as needed.
     api.respond('getConfigSite', { status: 200, body: {} });
     api.respond('getConfigOrg', { status: 200, body: { users: [] } });
+    api.respond('getSourceDocument', { status: 404 });
+    api.respond('createSourceDocument', { status: 201 });
   });
 
   afterEach(() => {
@@ -98,6 +100,7 @@ describe('user-admin:user-admin.js', () => {
   const submit = () => document.getElementById('admin-form')
     .dispatchEvent(new window.Event('submit', { cancelable: true }));
   const settled = () => !document.querySelector('#users-container .loading')
+    && !document.querySelector('#users-container .team-sync[aria-busy="true"]')
     && document.querySelector('#users-container .user-card, #users-container .error');
   const load = async () => {
     submit();
@@ -391,6 +394,109 @@ describe('user-admin:user-admin.js', () => {
     pick('publish');
     await saveModal();
     assert.deepEqual(writes()[0][2].admin.role, { publish: ['a@example.com'] });
+  });
+
+  describe('mentions team sheet', () => {
+    const TEAM_PATH = '/myorg/sites/mysite/source/.da/team.json';
+    let siteAccess;
+    const sourcebusSite = () => {
+      document.getElementById('site').value = 'mysite';
+      siteAccess = SITE_ACCESS;
+      api.respond('getConfigSiteSub', ({ pathname }) => ({
+        status: 200,
+        body: pathname.endsWith('/content.json') ? { source: { type: 'sourcebus' } } : siteAccess,
+      }));
+      api.respond('getConfigOrg', { status: 200, body: { users: [{ id: 'o1', email: 'o@example.com', roles: ['admin'] }] } });
+    };
+    const teamWrites = () => writes().filter(([, pathname]) => pathname === TEAM_PATH);
+    const teamStatus = () => document.querySelector('.team-sync [role="status"]').textContent;
+    const sheet = (rows) => ({
+      total: rows.length, limit: rows.length, offset: 0, data: rows, ':sheetname': 'data', ':type': 'sheet',
+    });
+
+    it('creates the sheet from site and org users when it is missing', async () => {
+      sourcebusSite();
+      await load();
+
+      assert.deepEqual(teamWrites(), [['POST', TEAM_PATH, sheet([
+        { entry: 'a@example.com' },
+        { entry: 'o@example.com' },
+      ])]]);
+      assert.equal(teamStatus(), 'Everyone with access to this site can be mentioned.');
+    });
+
+    it('reports drift on load and syncs only when asked, dropping hand-added rows', async () => {
+      sourcebusSite();
+      api.respond('getSourceDocument', {
+        status: 200,
+        body: sheet([
+          { entry: 'a@example.com' },
+          { entry: 'gone@example.com' },
+          { entry: 'm@example.com', source: 'manual' },
+        ]),
+      });
+      await load();
+
+      assert.deepEqual(teamWrites(), []);
+      const status = document.querySelector('.team-sync [role="status"]');
+      assert.deepEqual([...status.children].map((node) => [node.tagName, node.textContent]), [
+        ['P', "1 with access can't be mentioned yet:"],
+        ['UL', 'o@example.com'],
+        ['P', '2 without access can still be mentioned:'],
+        ['UL', 'gone@example.comm@example.com'],
+      ]);
+
+      const button = document.querySelector('.team-sync button');
+      button.click();
+      await waitFor(() => teamWrites().length === 1 && button.hidden);
+      assert.equal(status.querySelector('ul'), null);
+      assert.deepEqual(teamWrites()[0][2].data, [
+        { entry: 'a@example.com' },
+        { entry: 'o@example.com' },
+      ]);
+    });
+
+    it('syncs after a site access change', async () => {
+      sourcebusSite();
+      api.respond('getSourceDocument', {
+        status: 200,
+        body: sheet([
+          { entry: 'a@example.com' },
+          { entry: 'o@example.com' },
+        ]),
+      });
+      api.respond('updateConfigSiteSub', ({ body }) => {
+        siteAccess = body;
+        return { status: 200, body: {} };
+      });
+      await load();
+      assert.deepEqual(teamWrites(), []);
+
+      document.querySelector('.add-user-btn').click();
+      document.querySelector('dialog .user-row-email').value = 'new@example.com';
+      pick('author');
+      await saveModal();
+
+      assert.deepEqual(teamWrites().map(([, , body]) => body.data.map((row) => row.entry)), [
+        ['a@example.com', 'new@example.com', 'o@example.com'],
+      ]);
+    });
+
+    it('does not touch the sheet when org users cannot be read', async () => {
+      sourcebusSite();
+      api.respond('getConfigOrg', { status: 403 });
+      await load();
+
+      assert.equal(api.calls.some(({ pathname }) => pathname === TEAM_PATH), false);
+      assert.match(teamStatus(), /could not be read/);
+    });
+
+    it('is not shown for sites without a source bus', async () => {
+      document.getElementById('site').value = 'mysite';
+      api.respond('getConfigSiteSub', { status: 200, body: SITE_ACCESS });
+      await load();
+      assert.equal(document.querySelector('.team-sync'), null);
+    });
   });
 
   it('omits inherited access the user cannot read', async () => {

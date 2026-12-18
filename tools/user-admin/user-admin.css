@@ -110,18 +110,39 @@
 }
 
 /* Inherited (read-only) access */
-.user-admin .inherited-access {
+.user-admin .inherited-access,
+.user-admin .team-sync {
   margin-top: var(--spacing-xl);
   padding: 0 var(--horizontal-spacing);
 }
 
-.user-admin .inherited-access h2 {
+.user-admin .inherited-access h2,
+.user-admin .team-sync h2 {
   margin: 0;
   font-size: var(--heading-size-m);
 }
 
-.user-admin .inherited-access > .field-help-text {
+.user-admin .inherited-access > .field-help-text,
+.user-admin .team-sync > .field-help-text {
   margin: var(--spacing-xs) 0 0;
+}
+
+.user-admin .team-sync > .field-help-text p {
+  margin: var(--spacing-xs) 0 0;
+}
+
+.user-admin .team-sync-list {
+  margin: 0;
+  padding-inline-start: var(--spacing-l);
+  font-size: var(--body-size-s);
+  overflow-wrap: anywhere;
+}
+
+.user-admin .team-sync-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-m);
+  margin-top: var(--spacing-s);
 }
 
 .user-admin .inherited-group {

@@ -88,6 +88,32 @@ export async function writeSiteAccess(client, log, access) {
   return res?.ok ?? false;
 }
 
+/** @param {import('../../scripts/admin-types.js').BoundAdminClient} client */
+const teamSheetPath = ({ coords: { org, site } }) => `/${org}/sites/${site}/source/.da/team.json`;
+
+/**
+ * @param {import('../../scripts/admin-types.js').BoundAdminClient} client
+ * @param {LogFn} log
+ * @returns {Promise<{status: 'ok'|'missing'|'error', json?: unknown}>}
+ */
+export async function readTeamSheet(client, log) {
+  const res = await run(client, log, () => client.raw('GET', teamSheetPath(client)));
+  if (res?.status === 404) return { status: 'missing', json: null };
+  if (!res?.ok) return { status: 'error' };
+  return { status: 'ok', json: await res.json() };
+}
+
+/**
+ * @param {import('../../scripts/admin-types.js').BoundAdminClient} client
+ * @param {LogFn} log
+ * @param {object} json
+ * @returns {Promise<boolean>}
+ */
+export async function writeTeamSheet(client, log, json) {
+  const res = await run(client, log, () => client.raw('POST', teamSheetPath(client), JSON.stringify(json)));
+  return res?.ok ?? false;
+}
+
 /**
  * @param {AdminClient} client
  * @param {LogFn} log

@@ -8,6 +8,7 @@ import {
   updateOrgUser, removeOrgUser, addOrgUser,
 } from './api.js';
 import getInheritedUsers from './inherited.js';
+import { renderTeam, teamEntries } from './team.js';
 import { AuthMode } from '../../utils/admin-request.js';
 import { parseUsersFromAccessConfig, buildAccessConfig, supportsImsGroups } from '../../utils/users/users.js';
 import { createUserRow, collectUsers, userRowErrors } from '../../utils/users/user-row.js';
@@ -23,7 +24,7 @@ const consoleBlock = document.querySelector('.console');
 const usersContainer = document.getElementById('users-container');
 // `client` is pinned until the next load: edits to the form inputs don't retarget requests.
 const accessConfig = {
-  type: 'org', users: [], originalSiteAccess: {}, client: null, imsGroups: true,
+  type: 'org', users: [], originalSiteAccess: {}, client: null, imsGroups: true, teamSyncPending: false,
 };
 
 const log = (res) => logResponse(
@@ -37,7 +38,9 @@ const getSiteAccessConfig = (client) => readSiteAccess(client, log);
 
 async function updateSiteAccess() {
   const { originalSiteAccess, users, client } = accessConfig;
-  return writeSiteAccess(client, log, buildAccessConfig(originalSiteAccess, users));
+  const ok = await writeSiteAccess(client, log, buildAccessConfig(originalSiteAccess, users));
+  if (ok) accessConfig.teamSyncPending = true;
+  return ok;
 }
 
 const updateOrgUserRoles = (user) => updateOrgUser(accessConfig.client, log, user);
@@ -697,6 +700,13 @@ adminForm.addEventListener('submit', async (e) => {
     ]);
     const inherited = getInheritedUsers({ siteUsers: accessConfig.users, aggregated, orgConfig });
     displayUsers(accessConfig.users, inherited);
+    if (accessConfig.imsGroups) {
+      const sync = accessConfig.teamSyncPending;
+      accessConfig.teamSyncPending = false;
+      await renderTeam(usersContainer, {
+        client, log, entries: teamEntries(accessConfig.users, inherited), sync,
+      });
+    }
   } else {
     let client;
     try {
