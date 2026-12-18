@@ -426,55 +426,26 @@ describe('helix-admin.js — H5 URL contract', () => {
     });
   });
 
-  describe('admin.coordsFromURL(url) H5 patterns', () => {
-    it('parses org from /config/{org}.json', () => {
-      assert.deepEqual(
-        admin.coordsFromURL('https://admin.hlx.page/config/adobe.json'),
-        { org: 'adobe', site: null },
-      );
+  describe('upgradeAvailable', () => {
+    it('is true when x-api-upgrade-available is "true"', async () => {
+      respond = () => new Response('', { headers: { 'x-api-upgrade-available': 'true' } });
+      const resp = await admin.config({ org: 'adobe', site: 'x' }).read();
+      assert.equal(resp.upgradeAvailable, true);
     });
 
-    it('treats /config/{org}/sites.json as org-only (sites list, not a specific site)', () => {
-      assert.deepEqual(
-        admin.coordsFromURL('https://admin.hlx.page/config/adobe/sites.json'),
-        { org: 'adobe', site: null },
-      );
+    it('is false when the header is absent', async () => {
+      const resp = await admin.config({ org: 'adobe', site: 'x' }).read();
+      assert.equal(resp.upgradeAvailable, false);
     });
 
-    it('parses org + site from /config/{org}/sites/{site}.json', () => {
-      assert.deepEqual(
-        admin.coordsFromURL('https://admin.hlx.page/config/adobe/sites/x.json'),
-        { org: 'adobe', site: 'x' },
-      );
-    });
-
-    it('parses org + site from a site sub-resource config URL', () => {
-      assert.deepEqual(
-        admin.coordsFromURL('https://admin.hlx.page/config/adobe/sites/x/cdn.json'),
-        { org: 'adobe', site: 'x' },
-      );
-    });
-
-    it('parses org + site from an operation URL', () => {
-      assert.deepEqual(
-        admin.coordsFromURL('https://admin.hlx.page/status/adobe/x/main'),
-        { org: 'adobe', site: 'x' },
-      );
-    });
-
-    it('parses org + site from a preview URL with content path', () => {
-      assert.deepEqual(
-        admin.coordsFromURL('https://admin.hlx.page/preview/adobe/x/main/en/index'),
-        { org: 'adobe', site: 'x' },
-      );
-    });
-
-    it('derived client coordsFromURL parses correctly', () => {
-      const a = admin.withRequestInit({ credentials: 'include' });
-      assert.deepEqual(
-        a.coordsFromURL('https://admin.hlx.page/config/adobe/sites/x.json'),
-        { org: 'adobe', site: 'x' },
-      );
+    it('is exposed on non-2xx responses too', async () => {
+      respond = () => new Response('', {
+        status: 404,
+        headers: { 'x-api-upgrade-available': 'true' },
+      });
+      const resp = await admin.config({ org: 'adobe', site: 'new' }).read();
+      assert.equal(resp.status, 404);
+      assert.equal(resp.upgradeAvailable, true);
     });
   });
 });

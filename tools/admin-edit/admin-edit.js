@@ -1,15 +1,15 @@
 import { registerToolReady } from '../../scripts/scripts.js';
 import { logResponse } from '../../blocks/console/console.js';
-import getAdminClient from '../../scripts/admin-compat.js';
+import { coordsFromURL } from '../../scripts/admin-compat.js';
+import h6Admin from '../../scripts/aem-admin.js';
 import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
+import adminForURL from './utils.js';
 import {
   DEFAULT_METHOD,
   methodUsesBody,
   canSend,
   buildRequest,
 } from './request.js';
-
-let admin;
 
 const adminForm = document.getElementById('admin-form');
 const adminURL = document.getElementById('admin-url');
@@ -20,6 +20,7 @@ const reqMethod = document.getElementById('method');
 const methodDropdown = document.querySelector('.picker-field ul');
 const methodOptions = methodDropdown.querySelectorAll('li');
 const consoleBlock = document.querySelector('.console');
+const apiUpgradeHint = document.querySelector('.api-upgrade-hint');
 const sendButton = document.getElementById('send');
 
 let editorPromise;
@@ -94,19 +95,40 @@ function updateAdminURLSuggestions({ org, site }) {
     adminURLList.innerHTML = '';
     return;
   }
-  adminURLList.innerHTML = admin.suggestions({ org, site })
+  adminURLList.innerHTML = adminForURL(adminURL.value).suggestions({ org, site })
     .map(({ url, label }) => `<option value="${url}" label="${label}"></option>`)
     .join('');
 }
 
-async function init() {
-  admin = await getAdminClient();
-  adminURL.value = localStorage.getItem('admin-url') || admin.status({ org: 'adobe', site: 'aem-boilerplate' }).url;
+/**
+ * Shows a non-blocking hint under the URL field when an H5 response signals
+ * that the site is available on the AEM API.
+ * @param {{upgradeAvailable?: boolean}} resp
+ */
+function showAPIUpgradeHint(resp) {
+  if (!resp?.upgradeAvailable) {
+    apiUpgradeHint.hidden = true;
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = 'https://www.aem.live/docs/api.html';
+  link.target = '_blank';
+  link.textContent = 'aem.live/docs/api';
+  apiUpgradeHint.replaceChildren(
+    'This site is available on the AEM API (api.aem.live), please consider using that endpoint instead. (',
+    link,
+    ')',
+  );
+  apiUpgradeHint.hidden = false;
+}
 
-  updateAdminURLSuggestions(admin.coordsFromURL(adminURL.value));
+async function init() {
+  adminURL.value = localStorage.getItem('admin-url') || h6Admin.status({ org: 'adobe', site: 'aem-boilerplate' }).url;
+
+  updateAdminURLSuggestions(coordsFromURL(adminURL.value));
 
   adminURL.addEventListener('input', () => {
-    updateAdminURLSuggestions(admin.coordsFromURL(adminURL.value));
+    updateAdminURLSuggestions(coordsFromURL(adminURL.value));
     if (editorPromise) {
       editorPromise.then((editor) => editor.setLanguage(currentLanguage()));
     }
@@ -174,13 +196,14 @@ async function init() {
     if (!canSend({ method, url, body })) return;
 
     const request = buildRequest({ method, url, body });
-    const { org, site } = admin.coordsFromURL(url);
+    const { org, site } = coordsFromURL(url);
     const result = await executeAdminRequest(
-      () => admin.raw(request.method, request.url, request.body, request.opts),
+      () => adminForURL(url).raw(request.method, request.url, request.body, request.opts),
       { org, site, policy: AuthMode.RETRY_ON_401 },
     );
     if (!result) return; // login cancelled
 
+    showAPIUpgradeHint(result);
     localStorage.setItem('admin-url', url);
 
     const text = method === 'GET' ? await result.text() : '';
@@ -196,6 +219,7 @@ async function init() {
   });
 
   adminForm.addEventListener('reset', () => {
+    apiUpgradeHint.hidden = true;
     errorResponseDoc = null;
     setMethod(DEFAULT_METHOD);
     if (editorPromise) {
