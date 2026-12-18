@@ -10,6 +10,7 @@ import {
   fetchHosts,
   fetchContentSourceType,
   hasSourceListing,
+  csvCellValue,
   needsSourceLookup,
 } from './utils.js';
 import { collectResources } from './browse.js';
@@ -467,7 +468,10 @@ function setRowSource(row, state, result, error) {
   if (state === 'pending') {
     sourceCell.append(buildCheckSourceButton('Check'));
   } else if (state === 'checking') {
-    sourceCell.textContent = 'Checking…';
+    const checking = document.createElement('span');
+    checking.className = 'source-checking';
+    checking.textContent = 'Checking…';
+    sourceCell.append(checking);
   } else if (state === 'error') {
     sourceCell.append(buildCheckSourceButton('Retry', `Source lookup failed (${error?.status || 'error'})`));
   } else {
@@ -834,25 +838,7 @@ async function init() {
       // Stores each csv row data
       const csvrow = [];
       for (let j = 0; j < cols.length; j += 1) {
-        // Get the text data of each cell of
-        // a row and push it to csvrow
-
-        if (cols[j].querySelector('a')) {
-          // eslint-disable-next-line prefer-destructuring
-          const textContent = cols[j].querySelector('a').textContent;
-          const date = new Date(textContent);
-          csvrow.push(date.toString());
-        } else if (cols[j].querySelector('.check-source')
-          || (j === SOURCE_CELL && rows[i].dataset.source === 'checking')) {
-          csvrow.push('Unknown');
-        } else {
-          // eslint-disable-next-line prefer-destructuring
-          const textContent = cols[j].textContent;
-          if (textContent.includes(':')) {
-            const date = new Date(textContent);
-            csvrow.push(date.toString());
-          } else csvrow.push(cols[j].textContent);
-        }
+        csvrow.push(csvCellValue(cols[j]));
       }
 
       // Combine each column value with comma

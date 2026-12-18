@@ -73,28 +73,28 @@ export async function fetchContentSourceType(admin) {
 }
 
 /**
- * Whether the admin API reports source last-modified dates for a bulk status
- * listing of the given content source type. Without a listing, a missing
- * source date does not mean the document was deleted from the source.
+ * Whether status results include source last-modified dates for the given
+ * content source type. Without a listing, a missing source date does not mean
+ * the document was deleted from the source.
  * @param {string} [contentSourceType]
- * @param {boolean} h6 - Site runs on the Helix 6 API.
+ * @param {boolean} browse - Status comes from folder listings, not a bulk status job.
  * @returns {boolean}
  */
-export function hasSourceListing(contentSourceType, h6) {
+export function hasSourceListing(contentSourceType, browse) {
   if (!contentSourceType) return true;
-  if (h6) return contentSourceType === 'sourcebus';
+  if (browse) return contentSourceType === 'sourcebus';
   return ['google', 'onedrive'].includes(contentSourceType);
 }
 
 /**
- * Whether source dates must be looked up per page: H6 has no source listing
- * for Google Drive or OneDrive (or when the source type is unknown).
+ * Whether source dates must be looked up per page: folder listings have no
+ * source dates for Google Drive or OneDrive (or when the source type is unknown).
  * @param {string} [contentSourceType]
- * @param {boolean} h6 - Site runs on the Helix 6 API.
+ * @param {boolean} browse - Status comes from folder listings, not a bulk status job.
  * @returns {boolean}
  */
-export function needsSourceLookup(contentSourceType, h6) {
-  return h6 && !['sourcebus', 'markup'].includes(contentSourceType);
+export function needsSourceLookup(contentSourceType, browse) {
+  return browse && !['sourcebus', 'markup'].includes(contentSourceType);
 }
 
 /**
@@ -146,4 +146,18 @@ export function classifySequenceStatus(edit, preview, publish, {
   }
   const inSequence = editDate <= previewDate && previewDate <= publishDate;
   return { label: inSequence ? 'Current' : 'Pending changes', modifier: 'positive' };
+}
+
+/**
+ * Returns the CSV value of a results table cell. Dates become full date
+ * strings; a source that has not been checked yet exports as `Unknown`.
+ * @param {HTMLElement} cell
+ * @returns {string}
+ */
+export function csvCellValue(cell) {
+  if (cell.querySelector('.check-source, .source-checking')) return 'Unknown';
+  const link = cell.querySelector('a');
+  const text = link ? link.textContent : cell.textContent;
+  if (link || text.includes(':')) return new Date(text).toString();
+  return text;
 }

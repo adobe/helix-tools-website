@@ -6,6 +6,7 @@ import {
   hasSourceListing,
   needsSourceLookup,
   fetchContentSourceType,
+  csvCellValue,
 } from '../../../tools/page-status/utils.js';
 
 describe('validatePath', () => {
@@ -152,16 +153,16 @@ describe('classifySequenceStatus', () => {
 });
 
 describe('hasSourceListing', () => {
-  it('H5 lists google and onedrive', () => {
+  it('bulk status lists google and onedrive', () => {
     assert.equal(hasSourceListing('google', false), true);
     assert.equal(hasSourceListing('onedrive', false), true);
   });
 
-  it('H5 does not list markup', () => {
+  it('bulk status does not list markup', () => {
     assert.equal(hasSourceListing('markup', false), false);
   });
 
-  it('H6 lists sourcebus only', () => {
+  it('folder listings list sourcebus only', () => {
     assert.equal(hasSourceListing('sourcebus', true), true);
     assert.equal(hasSourceListing('google', true), false);
     assert.equal(hasSourceListing('onedrive', true), false);
@@ -175,18 +176,18 @@ describe('hasSourceListing', () => {
 });
 
 describe('needsSourceLookup', () => {
-  it('H6 google, onedrive and unknown need lookups', () => {
+  it('folder listings need lookups for google, onedrive and unknown', () => {
     assert.equal(needsSourceLookup('google', true), true);
     assert.equal(needsSourceLookup('onedrive', true), true);
     assert.equal(needsSourceLookup(undefined, true), true);
   });
 
-  it('H6 sourcebus and markup do not', () => {
+  it('folder listings do not for sourcebus and markup', () => {
     assert.equal(needsSourceLookup('sourcebus', true), false);
     assert.equal(needsSourceLookup('markup', true), false);
   });
 
-  it('H5 never does', () => {
+  it('bulk status never does', () => {
     assert.equal(needsSourceLookup('google', false), false);
     assert.equal(needsSourceLookup(undefined, false), false);
   });
@@ -252,5 +253,31 @@ describe('fetchContentSourceType', () => {
   it('returns undefined when both requests throw', async () => {
     const admin = mockAdmin({ aggregated: new Error('boom'), sidekick: new Error('boom') });
     assert.equal(await fetchContentSourceType(admin), undefined);
+  });
+});
+
+describe('csvCellValue', () => {
+  const cell = (html) => {
+    const td = document.createElement('td');
+    td.innerHTML = html;
+    return td;
+  };
+  const DATE = 'Mon, 01 Jan 2024 00:00:00 GMT';
+
+  it('exports unchecked, failed and in-progress sources as Unknown', () => {
+    assert.equal(csvCellValue(cell('<button class="check-source">Check</button>')), 'Unknown');
+    assert.equal(csvCellValue(cell('<button class="check-source">Retry</button>')), 'Unknown');
+    assert.equal(csvCellValue(cell('<span class="source-checking">Checking…</span>')), 'Unknown');
+  });
+
+  it('exports linked and plain dates as date strings', () => {
+    const expected = new Date(DATE).toString();
+    assert.equal(csvCellValue(cell(`<a href="#">${DATE}</a>`)), expected);
+    assert.equal(csvCellValue(cell(DATE)), expected);
+  });
+
+  it('exports other text as is', () => {
+    assert.equal(csvCellValue(cell('/blog/post')), '/blog/post');
+    assert.equal(csvCellValue(cell('-')), '-');
   });
 });
