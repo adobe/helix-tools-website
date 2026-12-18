@@ -82,7 +82,7 @@ let jobAdmin;
  */
 async function fetchJobDetails(org, site, jobId) {
   const jobRes = await executeAdminRequest(
-    () => jobAdmin.job({ org, site }).get(`status/${jobId}`),
+    () => jobAdmin.job().get(`status/${jobId}`),
     { org, site },
   );
   if (!jobRes) return null;
@@ -94,7 +94,7 @@ async function fetchJobDetails(org, site, jobId) {
   }
 
   const detailsRes = await executeAdminRequest(
-    () => jobAdmin.job({ org, site }).get(`status/${jobId}/details`),
+    () => jobAdmin.job().get(`status/${jobId}/details`),
     { org, site },
   );
   if (!detailsRes) return null;
@@ -579,8 +579,8 @@ async function loadPageDiff(page) {
   }
 
   const fetchPath = path.endsWith('/') ? `${path}index.md` : `${path}.md`;
-  const previewOp = admin.preview({ org: currentOrg, site: currentSite });
-  const liveOp = admin.live({ org: currentOrg, site: currentSite });
+  const previewOp = admin.preview();
+  const liveOp = admin.live();
 
   // Show loading state
   DIFF_CONTENT.innerHTML = createDiffPanelHtml(
