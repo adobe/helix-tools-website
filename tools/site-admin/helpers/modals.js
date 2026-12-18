@@ -1,5 +1,5 @@
 import { createModal } from '../../../blocks/modal/modal.js';
-import { AUTH_STATUS_MAP } from './constants.js';
+import { AUTH_STATUS_MAP, API_KEY_ROLES } from './constants.js';
 import getAdminClient from '../../../scripts/admin-compat.js';
 import { executeAdminRequest } from '../../../utils/admin-request.js';
 import escapeHtml from '../../../utils/html.js';
@@ -980,12 +980,6 @@ export const openSecretModal = (siteName, orgValue) => openManageItemsModal(site
     return Object.keys(body).length ? body : undefined;
   },
 });
-
-const API_KEY_ROLES = [
-  { id: 'author', label: 'Author', description: 'Read/write content' },
-  { id: 'publish', label: 'Publish', description: 'Preview, publish, and unpublish content' },
-  { id: 'admin', label: 'Admin', description: 'Full access' },
-];
 
 export const openApiKeyModal = (siteName, orgValue) => openManageItemsModal(siteName, orgValue, {
   title: 'Manage API Keys',
