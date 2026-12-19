@@ -47,6 +47,8 @@ export default class LinkFacet extends ListFacet {
     if (domain.endsWith(':all')) {
       currentURL.searchParams.set('domain', labelText);
       currentURL.searchParams.delete('domainkey');
+      // Host type is organization-level metadata, not a domain-level filter.
+      currentURL.searchParams.delete('type');
       return `<a href="${escapeHTML(currentURL.toString())}" target="_new">${escapeHTML(labelText)}</a>`;
     }
     return escapeHTML(labelText);
