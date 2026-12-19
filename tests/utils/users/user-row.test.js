@@ -84,6 +84,12 @@ describe('utils/users/user-row.js', () => {
   });
 
   describe('userRowErrors', () => {
+    it('accepts everyone only when the caller opts in for ACL grants', () => {
+      const list = listOf({ email: '*', roles: ['author'] });
+      assert.equal(messages(list).length, 1);
+      assert.deepEqual(messages(list, { allowEveryone: true }), []);
+    });
+
     it('accepts valid emails, wildcard domains and IMS groups', () => {
       const list = listOf(
         { email: 'a@b.com', roles: ['admin'] },

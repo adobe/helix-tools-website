@@ -106,10 +106,10 @@ export function collectUsers(container) {
  * not repeated in the container or present in `existing`.
  *
  * @param {Element} container
- * @param {{existing?: {email: string}[]}} [options]
+ * @param {{existing?: {email: string}[], allowEveryone?: boolean}} [options]
  * @returns {{row: HTMLElement, input: HTMLInputElement, message: string}[]}
  */
-export function userRowErrors(container, { existing = [] } = {}) {
+export function userRowErrors(container, { existing = [], allowEveryone = false } = {}) {
   const seen = new Set();
   const known = new Set(existing.map((u) => u.email.toLowerCase()));
   return rowsOf(container).flatMap((row) => {
@@ -120,7 +120,7 @@ export function userRowErrors(container, { existing = [] } = {}) {
     const identifier = row.dataset.imsGroups === 'true' ? 'email or IMS group' : 'email';
     let message;
     if (!email) message = `Enter an ${identifier} for each user, or remove the empty user.`;
-    else if (!input.validity.valid || !isValidUser(email)) message = `Enter a valid ${identifier} for each user.`;
+    else if (!input.validity.valid || !(isValidUser(email) || (allowEveryone && email === '*'))) message = `Enter a valid ${identifier} for each user.`;
     else if (!rowRoles(row).length) message = 'Select at least one role for each user.';
     else if (seen.has(key)) message = `Duplicate user: ${email}`;
     else if (known.has(key)) message = `User already exists: ${email}`;
