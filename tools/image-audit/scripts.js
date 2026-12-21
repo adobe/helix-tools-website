@@ -522,7 +522,7 @@ function updateError(errorWrapper, errCode, org, site, sitemap) {
       case 401:
         return {
           title: '401 Unauthorized Error',
-          msg: `Unable to display results. <a target="_blank" href="https://main--${site}--${org}.aem.page">Sign in to the ${site} project sidekick</a> to view the results.`,
+          msg: 'Unable to display results. This site requires sign-in, which Image Audit does not support.',
         };
       case 404:
         return {
