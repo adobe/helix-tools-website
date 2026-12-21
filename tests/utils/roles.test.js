@@ -1,6 +1,6 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getCoveredRoles } from '../../utils/roles/roles.js';
+import { getCoveredRoles, ROLES } from '../../utils/roles/roles.js';
 import { createRolesField } from '../../utils/roles/roles-field.js';
 
 describe('utils:roles.js', () => {
@@ -10,8 +10,9 @@ describe('utils:roles.js', () => {
       assert.equal(getCoveredRoles(undefined).size, 0);
     });
 
-    it('returns an empty set for a base role', () => {
-      assert.equal(getCoveredRoles(['author']).size, 0);
+    it('keeps view and config independent and includes view in author', () => {
+      assert.deepEqual([...getCoveredRoles(['author'])], ['view']);
+      assert.equal(getCoveredRoles(['view']).size, 0);
       assert.equal(getCoveredRoles(['config']).size, 0);
     });
 
@@ -31,7 +32,7 @@ describe('utils:roles.js', () => {
 
     it('marks all other roles as covered when admin is selected', () => {
       const covered = getCoveredRoles(['admin']);
-      ['author', 'publish', 'develop', 'config', 'config_admin'].forEach((role) => {
+      ['view', 'author', 'publish', 'develop', 'config', 'config_admin'].forEach((role) => {
         assert.ok(covered.has(role), `${role} should be covered`);
       });
       assert.ok(!covered.has('admin'));
@@ -58,6 +59,15 @@ describe('utils:roles-field.js', () => {
     assert.equal(field.querySelectorAll('input:disabled').length, 0);
   });
 
+  it('only offers view when opted in and allows replacing a covering role with it', () => {
+    assert.equal(createRolesField().querySelector('input[value="view"]'), null);
+    const field = createRolesField(['author'], { roles: ['view', ...ROLES] });
+    document.body.appendChild(field);
+    assert.equal(checkbox(field, 'view').closest('.role-pill').classList.contains('is-covered'), true);
+    checkbox(field, 'view').click();
+    assert.equal(checkbox(field, 'author').checked, false);
+    assert.equal(checkbox(field, 'view').checked, true);
+  });
   it('allows switching copied publish roles to author without changing the first user', () => {
     const publisher = createRolesField(['publish']);
     const selectedRoles = [...publisher.querySelectorAll('input:checked')].map((input) => input.value);

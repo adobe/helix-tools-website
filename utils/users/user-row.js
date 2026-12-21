@@ -35,10 +35,12 @@ export function setUserRowImsGroups(row, imsGroups) {
  * are required; blank new rows are ignored by validation and collection.
  *
  * @param {{email?: string, id?: string, roles?: string[]}} [user]
- * @param {{onChange?: Function, imsGroups?: boolean}} [options]
+ * @param {{onChange?: Function, imsGroups?: boolean, availableRoles?: string[]}} [options]
  * @returns {HTMLElement} the `.user-row` element
  */
-export function createUserRow(user = {}, { onChange, imsGroups = true } = {}) {
+export function createUserRow(user = {}, {
+  onChange, imsGroups = true, availableRoles,
+} = {}) {
   rowCount += 1;
   const row = document.createElement('div');
   row.className = 'user-row';
@@ -73,7 +75,7 @@ export function createUserRow(user = {}, { onChange, imsGroups = true } = {}) {
     onChange?.();
   });
 
-  const roles = createRolesField(user.roles || []);
+  const roles = createRolesField(user.roles || [], { roles: availableRoles });
   roles.setAttribute('role', 'group');
   roles.setAttribute('aria-label', 'Roles');
 

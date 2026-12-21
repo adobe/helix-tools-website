@@ -17,16 +17,7 @@
 }
 
 .user-admin #admin-form .button-wrapper {
-  grid-column: 1 / -1;
   align-self: center;
-  align-items: center;
-}
-
-.user-admin #admin-form .card-actions {
-  flex: 0 1 auto;
-  width: auto;
-  min-width: 0;
-  margin-left: auto;
 }
 
 .user-admin .field-help-text {
@@ -42,10 +33,6 @@
 /* Users Container */
 .user-admin #users-container {
   min-height: 200px;
-}
-
-.user-admin #users-container > .card-grid {
-  margin-bottom: 0;
 }
 
 .user-admin #users-container .loading,
@@ -80,7 +67,7 @@
   min-width: 0;
 }
 
-.user-admin .user-icon {
+.user-admin .user-card .user-icon {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -92,7 +79,7 @@
   flex-shrink: 0;
 }
 
-.user-admin .user-icon svg {
+.user-admin .user-card .user-icon svg {
   width: 18px;
   height: 18px;
 }
@@ -111,6 +98,12 @@
   grid-area: badges;
 }
 
+.user-admin .user-card .card-item-badge {
+  background: light-dark(var(--gray-100), var(--gray-700));
+  color: var(--gray-600);
+  max-height: 20px;
+}
+
 .user-admin .user-card .card-item-actions {
   grid-area: actions;
   margin-top: var(--spacing-s);
@@ -122,8 +115,7 @@
   padding: 0 var(--horizontal-spacing);
 }
 
-.user-admin .inherited-access h2,
-.user-admin .path-acls h2 {
+.user-admin .inherited-access h2 {
   margin: 0;
   font-size: var(--heading-size-m);
 }
@@ -166,13 +158,9 @@
   box-shadow: none;
 }
 
-.user-admin .read-only .user-icon {
+.user-admin .user-card.read-only .user-icon {
   background: light-dark(var(--gray-200), var(--gray-700));
   color: var(--color-font-grey);
-}
-
-.user-admin .acl-entry .card-item-name {
-  grid-area: name;
 }
 
 .user-admin .user-card.read-only .card-item-name {
@@ -180,161 +168,8 @@
   font-weight: 500;
 }
 
-.user-admin .path-acls {
-  margin-top: var(--spacing-xl);
-  padding: 0 var(--horizontal-spacing);
-}
-
-.user-admin .add-user-btn,
-.user-admin .add-acl-btn {
-  margin-top: var(--spacing-m);
-}
-
-.user-admin .add-user-btn {
-  margin-left: var(--horizontal-spacing);
-}
-
-.user-admin .acl-list {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  margin-top: var(--spacing-m);
-}
-
-.user-admin .acl-entry {
-  display: grid;
-  grid-template-areas:
-    "name"
-    "paths"
-    "grants"
-    "actions";
-  grid-template-columns: minmax(0, 1fr);
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-
-.user-admin .acl-entry.read-only {
-  grid-template-areas:
-    "name"
-    "paths"
-    "grants";
-  cursor: default;
-  background: light-dark(var(--gray-50), var(--gray-800));
-  box-shadow: none;
-}
-
-.user-admin .acl-entry.read-only:hover {
-  border-color: light-dark(var(--gray-200), var(--gray-600));
-  box-shadow: none;
-}
-
-.user-admin .inherited-rule-count {
-  margin-top: var(--spacing-m);
-}
-
-.user-admin .acl-paths {
-  grid-area: paths;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.user-admin .acl-entry .card-item-badge {
-  white-space: normal;
-  min-width: 0;
-}
-
-.user-admin .user-card .card-item-badge,
-.user-admin .acl-entry .acl-grants .card-item-badge {
-  background: light-dark(var(--gray-100), var(--gray-700));
-  color: var(--gray-600);
-  max-height: 20px;
-  font-family: var(--body-font-family);
-}
-
-.user-admin .acl-entry .acl-paths .card-item-badge {
-  background: transparent;
-  padding: 0;
-  font-family: var(--code-font-family);
-  font-size: 15px;
-}
-
-.user-admin .acl-grants {
-  grid-area: grants;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.user-admin .acl-grants li + li {
-  margin-top: var(--spacing-xs);
-}
-
-.user-admin .acl-entry .card-item-actions {
-  grid-area: actions;
-}
-
-.user-admin .acl-grant-email {
-  font-size: var(--body-size-s);
-}
-
-.user-admin .user-icon.acl-grant-icon {
-  display: inline-flex;
-  width: 28px;
-  height: 28px;
-  vertical-align: middle;
-  margin-right: var(--spacing-xs);
-}
-
-.user-admin .user-icon.acl-grant-icon svg {
-  width: 16px;
-  height: 16px;
-}
-
-dialog.user-admin-modal .acl-users {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  min-width: 0;
-}
-
-dialog.user-admin-modal .acl-users legend {
-  font-weight: 600;
-}
-
-dialog.user-admin-modal #acl-name,
-dialog.user-admin-modal #acl-paths {
-  box-sizing: border-box;
-  width: 100%;
-}
-
-dialog.user-admin-modal #acl-paths {
-  resize: vertical;
-}
-
-dialog.user-admin-modal #acl-paths-hint details {
-  margin-block: var(--spacing-s);
-}
-
-dialog.user-admin-modal #acl-paths-hint summary {
-  cursor: pointer;
-}
-
 /* List view specific styles */
 @media (width >= 600px) {
-  .user-admin .card-grid.list-view .acl-entry {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "name actions"
-      "paths actions"
-      "grants actions";
-  }
-
-  .user-admin .card-grid.list-view .acl-entry.read-only {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "name"
-      "paths"
-      "grants";
-  }
-
   .user-admin .card-grid.list-view .user-card {
     grid-template-columns: 1fr auto;
     grid-template-areas:
@@ -524,19 +359,6 @@ dialog.user-admin-modal .add-another-btn {
 
 dialog.user-admin-modal.confirm-dialog {
   max-width: 400px;
-}
-
-dialog.user-admin-modal.acl-modal .modal-title {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-dialog.user-admin-modal.acl-modal .modal-close {
-  flex-shrink: 0;
-}
-
-dialog.user-admin-modal.acl-modal .modal-footer {
-  flex-wrap: wrap;
 }
 
 @media (width >= 600px) {

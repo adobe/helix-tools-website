@@ -5,9 +5,14 @@
  * Role definitions from
  * https://www.aem.live/docs/authentication-setup-authoring#admin-roles
  */
+// Default choices omit the Helix 6-only View role; consumers opt in.
 export const ROLES = ['admin', 'author', 'publish', 'develop', 'config', 'config_admin'];
 
 export const ROLE_DESCRIPTIONS = {
+  view: {
+    label: 'View',
+    description: 'Read-only access to site content and status',
+  },
   admin: {
     label: 'Admin',
     description: 'Full access to all permissions',
@@ -39,11 +44,12 @@ export const ROLE_DESCRIPTIONS = {
  * permissions of the less privileged roles it lists here (transitive closure).
  */
 export const ROLE_INCLUDES = {
-  admin: ['author', 'publish', 'develop', 'config', 'config_admin'],
-  config_admin: ['author', 'publish', 'config'],
-  publish: ['author'],
-  develop: ['author'],
-  author: [],
+  admin: ['view', 'author', 'publish', 'develop', 'config', 'config_admin'],
+  config_admin: ['view', 'author', 'publish', 'config'],
+  publish: ['view', 'author'],
+  develop: ['view', 'author'],
+  author: ['view'],
+  view: [],
   config: [],
 };
 

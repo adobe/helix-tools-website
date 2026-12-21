@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aclError, buildAclConfig, normalizeRuleName, parseAclPaths,
-} from '../../../tools/user-admin/acl.js';
+} from '../../../tools/permission-admin/acl.js';
 import { parseUsersFromAccessConfig } from '../../../utils/users/users.js';
 
 const users = [
@@ -12,7 +12,7 @@ const users = [
 ];
 const entry = { paths: ['/jp/**', '**/jp'], users };
 
-describe('user-admin ACL configuration', () => {
+describe('permission-admin ACL configuration', () => {
   it('normalizes rule names into supported API keys', () => {
     assert.equal(normalizeRuleName('Helix Team'), 'helix-team');
     assert.equal(normalizeRuleName('HELIX_2-Team'), 'helix_2-team');

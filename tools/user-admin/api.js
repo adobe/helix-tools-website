@@ -1,6 +1,5 @@
 // @ts-check
 import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
-import aemAdmin from '../../scripts/aem-admin.js';
 
 /**
  * @typedef {import('../../utils/admin-request.js').BoundAdminClient} AdminClient
@@ -45,20 +44,6 @@ export async function readSiteAggregated(client, log) {
   const res = await run(client, log, () => client.aggregated().read(), {
     policy: AuthMode.NONE,
   });
-  return res?.ok ? res.json() : null;
-}
-
-/**
- * @param {{org: string, profile: string}} coords
- * @param {LogFn} log
- * @returns {Promise<unknown>} profile access, or null when unavailable
- */
-export async function readProfileAccess(coords, log) {
-  const res = await executeAdminRequest(async () => {
-    const response = await aemAdmin.config(coords).select('access.json').read();
-    log(response);
-    return response;
-  }, { org: coords.org, policy: AuthMode.NONE });
   return res?.ok ? res.json() : null;
 }
 

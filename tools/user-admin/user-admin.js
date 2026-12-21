@@ -5,7 +5,7 @@ import { loadIcon, icon, showToast } from '../../utils/card-ui/card-ui.js';
 import { getAdminClientForOrg, getAdminClientForSite } from '../../scripts/admin-compat.js';
 import {
   readOrgConfig, readSiteAccess, readSiteContent, readSiteAggregated, writeSiteAccess,
-  updateOrgUser, removeOrgUser, addOrgUser, readProfileAccess,
+  updateOrgUser, removeOrgUser, addOrgUser,
 } from './api.js';
 import getInheritedUsers from './inherited.js';
 import { AuthMode } from '../../utils/admin-request.js';
@@ -13,9 +13,6 @@ import { parseUsersFromAccessConfig, buildAccessConfig, supportsImsGroups } from
 import { createUserRow, collectUsers, userRowErrors } from '../../utils/users/user-row.js';
 import { ROLE_DESCRIPTIONS } from '../../utils/roles/roles.js';
 import { createRolesField } from '../../utils/roles/roles-field.js';
-import {
-  aclError, buildAclConfig, normalizeRuleName, parseAclPaths,
-} from './acl.js';
 
 const VIEW_STORAGE_KEY = 'user-admin-view';
 
@@ -40,10 +37,7 @@ const getSiteAccessConfig = (client) => readSiteAccess(client, log);
 
 async function updateSiteAccess() {
   const { originalSiteAccess, users, client } = accessConfig;
-  const config = buildAccessConfig(originalSiteAccess, users);
-  const success = await writeSiteAccess(client, log, config);
-  if (success) accessConfig.originalSiteAccess = config;
-  return success;
+  return writeSiteAccess(client, log, buildAccessConfig(originalSiteAccess, users));
 }
 
 const updateOrgUserRoles = (user) => updateOrgUser(accessConfig.client, log, user);
@@ -456,237 +450,6 @@ function openEditUserModal(user, onSave) {
   });
 }
 
-function openAclModal(originalName) {
-  const acls = accessConfig.originalSiteAccess.admin?.acl || {};
-  const entry = originalName ? acls[originalName] : null;
-  const {
-    dialog, bodyDiv, footerDiv, saveBtn, closeModal, setConfirmClose,
-  } = createModal(entry ? `Edit Rule: ${originalName}` : 'Add Rule');
-  dialog.classList.add('acl-modal');
-  dialog.setAttribute('aria-label', entry ? `Edit Rule: ${originalName}` : 'Add Rule');
-  const form = document.createElement('form');
-  form.id = 'user-admin-modal-form';
-  form.noValidate = true;
-  form.innerHTML = `
-    <div class="form-field">
-      <label for="acl-name">Rule name</label>
-      <input id="acl-name" required aria-describedby="acl-name-hint">
-      <p class="field-hint" id="acl-name-hint">Lowercase letters, numbers, hyphens and underscores.</p>
-    </div>
-    <div class="form-field">
-      <label for="acl-paths">Paths</label>
-      <textarea id="acl-paths" rows="4" required aria-describedby="acl-paths-hint"></textarea>
-      <div class="field-hint" id="acl-paths-hint">
-        Enter one path or pattern per line.
-        <details>
-          <summary>Show examples</summary>
-          <ul>
-            <li><code>/jp/about</code> matches only /jp/about.</li>
-            <li><code>/jp(/**)?</code> matches /jp itself and all its descendants.</li>
-            <li><code>/jp/**</code> matches all descendants of /jp/.</li>
-            <li><code>/products/*</code> matches direct children of /products/.</li>
-          </ul>
-        </details>
-      </div>
-    </div>
-    <fieldset class="acl-users">
-      <legend>Users and roles</legend>
-      <p class="field-hint">These roles are added on matching paths. They cannot restrict site-wide or inherited roles. Use * as the user to grant access to everyone.</p>
-      <div class="user-entries"></div>
-      <button type="button" class="button outline add-another-btn">+ Add Another User</button>
-    </fieldset>`;
-  const nameInput = form.querySelector('#acl-name');
-  const pathsInput = form.querySelector('#acl-paths');
-  const examples = form.querySelector('#acl-paths-hint details');
-  examples.addEventListener('toggle', () => {
-    examples.querySelector('summary').textContent = examples.open ? 'Hide examples' : 'Show examples';
-  });
-  nameInput.value = originalName || `rule-${Object.keys(acls).length + 1}`;
-  nameInput.addEventListener('input', () => {
-    const { value } = nameInput;
-    const normalized = normalizeRuleName(value);
-    if (normalized !== value) {
-      const start = normalizeRuleName(value.slice(0, nameInput.selectionStart)).length;
-      const end = normalizeRuleName(value.slice(0, nameInput.selectionEnd)).length;
-      nameInput.value = normalized;
-      nameInput.setSelectionRange(start, end);
-    }
-  });
-  pathsInput.value = entry?.paths.join('\n') || '';
-  const users = form.querySelector('.user-entries');
-  const addUser = (user = {}) => {
-    const row = createUserRow(user, {
-      imsGroups: accessConfig.imsGroups,
-    });
-    users.appendChild(row);
-    return row;
-  };
-  const existingUsers = parseUsersFromAccessConfig({ admin: entry });
-  if (existingUsers.length) existingUsers.forEach(addUser);
-  else addUser();
-  form.querySelector('.add-another-btn').addEventListener('click', () => {
-    addUser().querySelector('.user-row-email').focus();
-  });
-  bodyDiv.appendChild(form);
-  const initialValues = () => JSON.stringify({
-    name: normalizeRuleName(nameInput.value),
-    paths: pathsInput.value,
-    users: collectUsers(users),
-    roles: [...users.querySelectorAll('input:checked')].map((input) => input.value),
-  });
-  const initial = initialValues();
-  setConfirmClose(() => initial === initialValues()
-    || showConfirmDialog('You have unsaved changes. Discard?'));
-
-  const persist = async (config, message) => {
-    clearModalError(dialog);
-    saveBtn.disabled = true;
-    saveBtn.textContent = 'Saving...';
-    const deleteBtn = footerDiv.querySelector('.delete-btn');
-    if (deleteBtn) deleteBtn.disabled = true;
-    setConfirmClose(() => false);
-    try {
-      if (await writeSiteAccess(accessConfig.client, log, config)) {
-        accessConfig.originalSiteAccess = config;
-        setConfirmClose(null);
-        closeModal();
-        showToast(message);
-        adminForm.dispatchEvent(new Event('submit'));
-      } else {
-        showModalError(dialog, 'Failed to save path-based access. Check the console for details and try again.');
-      }
-    } catch (error) {
-      showModalError(dialog, `Failed to save path-based access: ${error.message}`);
-    } finally {
-      saveBtn.disabled = false;
-      saveBtn.textContent = 'Save';
-      if (deleteBtn) deleteBtn.disabled = false;
-      setConfirmClose(() => initial === initialValues()
-        || showConfirmDialog('You have unsaved changes. Discard?'));
-    }
-  };
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (saveBtn.disabled) return;
-    clearModalError(dialog);
-    const [rowError] = userRowErrors(users, { allowEveryone: true });
-    if (rowError) {
-      showModalError(dialog, rowError.message);
-      rowError.input.focus();
-      return;
-    }
-    const value = {
-      name: nameInput.value,
-      paths: parseAclPaths(pathsInput.value),
-      users: collectUsers(users),
-    };
-    const error = aclError(value, acls, originalName);
-    if (error) {
-      showModalError(dialog, error);
-      return;
-    }
-    await persist(
-      buildAclConfig(accessConfig.originalSiteAccess, value.name, value, originalName),
-      'Rule saved',
-    );
-  });
-  if (entry) {
-    const deleteBtn = document.createElement('button');
-    deleteBtn.type = 'button';
-    deleteBtn.className = 'button danger outline delete-btn';
-    deleteBtn.textContent = 'Delete Rule';
-    footerDiv.prepend(deleteBtn);
-    deleteBtn.addEventListener('click', async () => {
-      // eslint-disable-next-line no-alert
-      const confirmation = prompt(`To confirm deletion, enter: ${originalName}`);
-      if (confirmation === null) return;
-      if (confirmation.trim() !== originalName) {
-        showModalError(dialog, 'Entry did not match');
-        return;
-      }
-      await persist(
-        buildAclConfig(accessConfig.originalSiteAccess, originalName, null),
-        'Rule deleted',
-      );
-    });
-  }
-  if (entry) nameInput.focus();
-  else pathsInput.focus();
-}
-
-function createAclCard(name, entry, { readOnly = false } = {}) {
-  const item = document.createElement('article');
-  item.className = `card-item acl-entry${readOnly ? ' read-only' : ''}`;
-  const heading = document.createElement(readOnly ? 'h4' : 'h3');
-  heading.className = 'card-item-name';
-  heading.textContent = name;
-  const paths = document.createElement('div');
-  paths.className = 'card-item-badges acl-paths';
-  paths.setAttribute('aria-label', 'Paths');
-  entry.paths.forEach((path) => {
-    const badge = document.createElement('span');
-    badge.className = 'card-item-badge';
-    badge.textContent = path;
-    paths.appendChild(badge);
-  });
-  const grants = document.createElement('ul');
-  grants.className = 'acl-grants';
-  parseUsersFromAccessConfig({ admin: entry }).forEach((user) => {
-    const grant = document.createElement('li');
-    const userIcon = document.createElement('span');
-    userIcon.className = 'user-icon acl-grant-icon';
-    userIcon.setAttribute('aria-hidden', 'true');
-    userIcon.innerHTML = icon('user');
-    const email = document.createElement('strong');
-    email.className = 'acl-grant-email';
-    email.textContent = `${user.email} `;
-    grant.append(userIcon, email);
-    user.roles.forEach((role, index) => {
-      if (index) grant.append(', ');
-      const badge = document.createElement('span');
-      badge.className = 'card-item-badge';
-      badge.textContent = role;
-      badge.title = ROLE_DESCRIPTIONS[role]?.description || '';
-      grant.appendChild(badge);
-    });
-    grants.appendChild(grant);
-  });
-  item.append(heading, paths, grants);
-  if (readOnly) return item;
-  const actions = document.createElement('div');
-  actions.className = 'card-item-actions';
-  const edit = document.createElement('button');
-  edit.type = 'button';
-  edit.className = 'card-item-btn edit-acl-btn';
-  edit.innerHTML = `${icon('edit')} Edit`;
-  edit.setAttribute('aria-label', `Edit Rule ${name}`);
-  edit.addEventListener('click', (event) => {
-    event.stopPropagation();
-    openAclModal(name);
-  });
-  item.addEventListener('click', () => openAclModal(name));
-  actions.appendChild(edit);
-  item.appendChild(actions);
-  return item;
-}
-
-function createAclSection(listView) {
-  const acls = Object.entries(accessConfig.originalSiteAccess.admin?.acl || {});
-  const section = document.createElement('section');
-  section.className = 'path-acls';
-  section.setAttribute('aria-labelledby', 'path-acls-title');
-  section.innerHTML = `
-    <h2 id="path-acls-title">Path-based access</h2>
-    <p class="field-help-text">Site rules grant additional roles on matching paths. They never revoke site-wide or inherited access. Users listed above keep their roles on all paths.</p>
-    ${acls.length ? `<p class="card-count rule-count">${acls.length} site rule${acls.length !== 1 ? 's' : ''}</p>` : ''}
-    <div class="acl-list card-grid${listView ? ' list-view' : ''}"></div>
-    <button type="button" class="button outline add-acl-btn">+ Add Rule</button>`;
-  section.querySelector('.add-acl-btn').addEventListener('click', () => openAclModal());
-  const list = section.querySelector('.acl-list');
-  acls.forEach(([name, entry]) => list.appendChild(createAclCard(name, entry)));
-  return section;
-}
-
 function createUserCard(user, { readOnly = false } = {}) {
   const card = document.createElement('div');
   card.className = `card-item user-card${readOnly ? ' read-only' : ''}`;
@@ -754,19 +517,17 @@ function createUserCard(user, { readOnly = false } = {}) {
   return card;
 }
 
-function createInheritedGroup(title, users, noun, listView, rules = {}) {
+function createInheritedGroup(title, users, noun, listView) {
   const group = document.createElement('section');
   group.className = 'inherited-group';
   const heading = document.createElement('h3');
   heading.append(...[title].flat());
   group.appendChild(heading);
 
-  if (users.length) {
-    const count = document.createElement('p');
-    count.className = 'inherited-note inherited-count';
-    count.textContent = `${users.length} ${noun} user${users.length !== 1 ? 's' : ''}`;
-    group.appendChild(count);
-  }
+  const count = document.createElement('p');
+  count.className = 'inherited-note inherited-count';
+  count.textContent = `${users.length} ${noun} user${users.length !== 1 ? 's' : ''}`;
+  group.appendChild(count);
 
   const grid = document.createElement('div');
   grid.className = `card-grid ${listView ? 'list-view' : ''}`;
@@ -774,18 +535,6 @@ function createInheritedGroup(title, users, noun, listView, rules = {}) {
     .sort((a, b) => a.email.localeCompare(b.email))
     .forEach((user) => grid.appendChild(createUserCard(user, { readOnly: true })));
   group.appendChild(grid);
-  const entries = Object.entries(rules);
-  if (entries.length) {
-    const ruleCount = document.createElement('p');
-    ruleCount.className = 'inherited-note inherited-count inherited-rule-count';
-    ruleCount.textContent = `${entries.length} profile rule${entries.length !== 1 ? 's' : ''}`;
-    const ruleGrid = document.createElement('div');
-    ruleGrid.className = `acl-list card-grid ${listView ? 'list-view' : ''}`;
-    entries.forEach(([name, entry]) => {
-      ruleGrid.appendChild(createAclCard(name, entry, { readOnly: true }));
-    });
-    group.append(ruleCount, ruleGrid);
-  }
   return group;
 }
 
@@ -809,8 +558,8 @@ function createInheritedSection(inherited, orgName, listView) {
     orgLink.textContent = orgName;
     groups.push(createInheritedGroup(['Organization: ', orgLink], orgUsers, 'org', listView));
   }
-  if (profile.users?.length || Object.keys(profile.rules || {}).length) {
-    groups.push(createInheritedGroup(`Profile: ${profile.name}`, profile.users || [], 'profile', listView, profile.rules));
+  if (profile.users?.length) {
+    groups.push(createInheritedGroup(`Profile: ${profile.name}`, profile.users, 'profile', listView));
   }
   if (!groups.length) return null;
   section.append(heading, intro, ...groups);
@@ -826,10 +575,10 @@ function displayUsers(users, inherited = null) {
   const header = document.createElement('div');
   header.className = 'card-header';
   header.innerHTML = `
-    ${users.length ? `<span class="card-count">${users.length} ${scope} user${users.length !== 1 ? 's' : ''}</span>` : ''}
+    <span class="card-count">${users.length} ${scope} user${users.length !== 1 ? 's' : ''}</span>
     <div class="card-actions">
       <div class="card-search">
-        <input type="text" placeholder="Search..." aria-label="Search access" class="search-input" />
+        <input type="text" placeholder="Search users..." class="search-input" />
       </div>
       <div class="view-toggle">
         <button type="button" class="view-btn ${savedView === 'grid' ? 'active' : ''}" data-view="grid" title="Grid view">
@@ -839,10 +588,9 @@ function displayUsers(users, inherited = null) {
           ${icon('list')}
         </button>
       </div>
-      <button class="button outline add-user-btn">+ Add User(s)</button>
+      <button class="button add-user-btn">+ Add User(s)</button>
     </div>
   `;
-  const actions = header.querySelector('.card-actions');
 
   const grid = document.createElement('div');
   grid.className = `card-grid ${savedView === 'list' ? 'list-view' : ''}`;
@@ -866,7 +614,7 @@ function displayUsers(users, inherited = null) {
   header.querySelectorAll('.view-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const { view } = btn.dataset;
-      actions.querySelectorAll('.view-btn').forEach((b) => b.classList.remove('active'));
+      header.querySelectorAll('.view-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       usersContainer.querySelectorAll('.card-grid')
         .forEach((g) => g.classList.toggle('list-view', view === 'list'));
@@ -875,8 +623,7 @@ function displayUsers(users, inherited = null) {
   });
 
   // Add user button
-  const addUserBtn = header.querySelector('.add-user-btn');
-  addUserBtn.addEventListener('click', () => {
+  header.querySelector('.add-user-btn').addEventListener('click', () => {
     openAddUsersModal(async (newUsers) => {
       if (accessConfig.type === 'site') {
         return addUsersToSite(newUsers);
@@ -895,13 +642,7 @@ function displayUsers(users, inherited = null) {
     grid.appendChild(card);
   });
 
-  usersContainer.append(grid, addUserBtn);
-  const toolbar = adminForm.querySelector('.button-wrapper');
-  toolbar.querySelector('.card-actions')?.remove();
-  toolbar.appendChild(actions);
-  if (accessConfig.type === 'site' && accessConfig.client.config().url.startsWith('https://api.aem.live/')) {
-    usersContainer.appendChild(createAclSection(savedView === 'list'));
-  }
+  usersContainer.appendChild(grid);
   if (inherited) {
     const section = createInheritedSection(inherited, accessConfig.client.coords.org, savedView === 'list');
     if (section) usersContainer.appendChild(section);
@@ -921,7 +662,7 @@ async function readInheritedOrgConfig(orgName) {
 
 adminForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  usersContainer.innerHTML = '<p class="loading">Loading access...</p>';
+  usersContainer.innerHTML = '<p class="loading">Loading users...</p>';
 
   if (site.value) {
     let client;
@@ -955,12 +696,6 @@ adminForm.addEventListener('submit', async (e) => {
       readInheritedOrgConfig(client.coords.org),
     ]);
     const inherited = getInheritedUsers({ siteUsers: accessConfig.users, aggregated, orgConfig });
-    if (aggregated && client.config().url.startsWith('https://api.aem.live/')) {
-      const profileAccess = await readProfileAccess({
-        org: client.coords.org, profile: inherited.profile.name,
-      }, log);
-      inherited.profile.rules = profileAccess?.admin?.acl || {};
-    }
     displayUsers(accessConfig.users, inherited);
   } else {
     let client;

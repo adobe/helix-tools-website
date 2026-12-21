@@ -36,12 +36,13 @@ export function applyRoleHierarchy(container, selectedRole) {
  * hierarchy on every change (and once on creation).
  *
  * @param {string[]} [selectedRoles] roles pre-selected
+ * @param {{roles?: string[]}} [options]
  * @returns {HTMLElement} the `.roles-field` container
  */
-export function createRolesField(selectedRoles = []) {
+export function createRolesField(selectedRoles = [], { roles = ROLES } = {}) {
   const container = document.createElement('div');
   container.className = 'roles-field';
-  ROLES.forEach((role) => {
+  roles.forEach((role) => {
     const roleInfo = ROLE_DESCRIPTIONS[role];
     const label = document.createElement('label');
     label.className = 'role-pill';
