@@ -276,7 +276,7 @@ function getSignInReturn() {
 }
 
 /** Shows why the sign-in stopped, offering to try again. */
-function showSignInFailure(status, message, returnTo) {
+function showSignInFailure(status, message, returnTo, onRetry) {
   // a reload starts over
   window.sessionStorage.removeItem(SIGN_IN_STAGE);
   if (!returnTo) {
@@ -284,8 +284,7 @@ function showSignInFailure(status, message, returnTo) {
     return;
   }
   status.textContent = message;
-  // not a reload: the URL may still hold IMS's answer
-  const retry = createButton('Try again', () => window.location.replace(SIGN_IN_PAGE));
+  const retry = createButton('Try again', onRetry);
   // runs again on Back: don't add the button twice
   status.parentElement.replaceChildren(status, createButtonWrapper(retry));
 }
@@ -300,7 +299,10 @@ export async function runSignInPage() {
   try {
     await loadIms();
   } catch {
-    showSignInFailure(status, 'Adobe sign-in is unavailable.', returnTo);
+    // not a reload: the URL may still hold IMS's answer
+    showSignInFailure(status, 'Adobe sign-in is unavailable.', returnTo, () => {
+      window.location.replace(SIGN_IN_PAGE);
+    });
     return;
   }
   // IMS reloads this page after each step
@@ -328,7 +330,11 @@ export async function runSignInPage() {
     window.sessionStorage.setItem(SIGN_IN_STAGE, 'form');
     window.adobeIMS.signIn();
   } else {
-    showSignInFailure(status, 'The Adobe sign-in did not complete.', returnTo);
+    showSignInFailure(status, 'The Adobe sign-in did not complete.', returnTo, () => {
+      window.sessionStorage.setItem(SIGN_IN_STAGE, 'form');
+      // the form even with an Adobe session, so another account can sign in
+      window.adobeIMS.signIn({ prompt: 'login' });
+    });
   }
 }
 

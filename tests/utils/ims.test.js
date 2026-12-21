@@ -624,12 +624,12 @@ describe('utils/ims', () => {
       }
     });
 
-    it('offers to try again when the sign-in stops', async () => {
+    it('offers to try again when the sign-in stops, with the IMS form even if signed in to Adobe', async () => {
       document.body.innerHTML = '<main><p class="ims-sign-in-status"></p></main>';
       window.sessionStorage.setItem('ims-sign-in-return', 'http://localhost/tools/sitemap-admin/index.html');
       // back from the IMS form without a token
       window.sessionStorage.setItem('ims-sign-in-stage', 'form');
-      imslib();
+      const adobeIMS = imslib();
       await runSignInPage();
       // a second run (Back) doesn't add the button twice
       window.sessionStorage.setItem('ims-sign-in-stage', 'form');
@@ -638,7 +638,21 @@ describe('utils/ims', () => {
       const buttons = [...document.querySelectorAll('main button')];
       assert.deepEqual(buttons.map((button) => button.textContent), ['Try again']);
 
+      // so another account can sign in, unlike with the Adobe session that failed
       buttons[0].click();
+      assert.deepEqual(adobeIMS.signIn.mock.calls.map((call) => call.arguments), [[{ prompt: 'login' }]]);
+      assert.equal(window.sessionStorage.getItem('ims-sign-in-stage'), 'form');
+      assert.equal(countNavigations(error), 0);
+    });
+
+    it('reloads to try again when imslib is unavailable', async () => {
+      document.body.innerHTML = '<main><p class="ims-sign-in-status"></p></main>';
+      window.sessionStorage.setItem('ims-sign-in-return', 'http://localhost/tools/sitemap-admin/index.html');
+      loadScriptStub = mock.fn(async () => { throw new Error('load failed'); });
+      await runSignInPage();
+      assert.equal(document.querySelector('.ims-sign-in-status').textContent, 'Adobe sign-in is unavailable.');
+
+      document.querySelector('main button').click();
       assert.equal(countNavigations(error), 1);
     });
 
