@@ -17,21 +17,39 @@ export const CONTENT_SOURCE_KINDS = [
 ];
 
 /**
- * Guess the UI content-source kind from a content URL. `aem` only matches the
- * fixed connector format (`https://api.aem.live/...`) — an `adobeaemcloud.com`
- * URL is an arbitrary markup source (e.g. a franklin.delivery URL), not that
- * fixed format, so it falls through to `byom`.
+ * Resolve the UI content-source kind from its configured type, falling back to
+ * URL detection for older configs without a recognized type.
  *
  * @param {string} url
- * @returns {'da'|'aem'|'google'|'onedrive'|'byom'}
+ * @param {string} [type]
+ * @returns {'aem'|'google'|'onedrive'|'byom'}
  */
-export function detectContentSourceKind(url) {
-  if (!url) return 'da';
+export function detectContentSourceKind(url, type) {
+  if (type === 'sourcebus') return 'aem';
+  if (type === 'google') return 'google';
+  if (type === 'onedrive') return 'onedrive';
+  if (type === 'markup') return 'byom';
+  if (!url) return 'aem';
   if (url.startsWith('https://drive.google.com/drive')) return 'google';
   if (url.includes('sharepoint.com/')) return 'onedrive';
-  if (url.startsWith('https://content.da.live')) return 'da';
   if (url.startsWith('https://api.aem.live/')) return 'aem';
   return 'byom';
+}
+
+/**
+ * Get the editing URL for a configured content source.
+ *
+ * @param {string} org
+ * @param {string} site
+ * @param {string} kind
+ * @param {string} contentUrl
+ * @returns {string}
+ */
+export function getContentEditUrl(org, site, kind, contentUrl) {
+  const isDAContent = /^https:\/\/content\.da\.live(?:\/|$)/i.test(contentUrl);
+  return kind === 'aem' || isDAContent
+    ? `https://da.live/#/${org}/${site}`
+    : contentUrl;
 }
 
 /**
@@ -143,8 +161,8 @@ export function diffOrgUsers(original = [], current = []) {
 
 /**
  * Validate the content-source selection for the Content step. Only the
- * "different content source" (advanced) path needs a URL; the DA default is
- * always valid.
+ * "different content source" (advanced) path needs a URL; the Source Bus
+ * default is always valid.
  *
  * @param {{advanced: boolean, url: string}} selection
  * @returns {string|null} an error message, or null when valid
