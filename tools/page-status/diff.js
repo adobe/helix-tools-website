@@ -882,9 +882,6 @@ async function init() {
     return;
   }
 
-  admin = await getAdminClientForSite({ org: currentOrg, site: currentSite });
-  jobAdmin = admin.withRequestInit({ mode: 'cors' });
-
   // Update info section
   DIFF_SITE.textContent = `${currentOrg}/${currentSite}`;
   DIFF_INFO.setAttribute('aria-hidden', 'false');
@@ -893,6 +890,9 @@ async function init() {
   updateDisplayState('loading');
 
   try {
+    admin = await getAdminClientForSite({ org: currentOrg, site: currentSite });
+    jobAdmin = admin.withRequestInit({ mode: 'cors' });
+
     const hosts = await fetchHosts(currentOrg, currentSite, admin);
     if (!hosts) {
       showError('Please sign in to view page diffs.');

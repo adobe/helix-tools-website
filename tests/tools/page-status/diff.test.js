@@ -4,6 +4,7 @@ import {
 } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { registerHooks } from 'node:module';
 import createMockAemApi from '../../helpers/mock-aem-api.js';
 
 let ready;
@@ -17,6 +18,18 @@ mock.module('../../../utils/config/config.js', {
 });
 mock.module('../../../blocks/profile/profile.js', {
   exports: { ensureLogin: async () => true },
+});
+
+// diff.js imports its markdown converter from da-nx over https, which Node can't load.
+const CONVERTERS_STUB = `data:text/javascript,${encodeURIComponent(
+  "export const mdToDocDom = (md) => new window.DOMParser().parseFromString(md, 'text/html');",
+)}`;
+registerHooks({
+  resolve: (specifier, context, nextResolve) => (
+    specifier === 'https://main--da-nx--adobe.aem.live/nx/utils/converters.js'
+      ? { url: CONVERTERS_STUB, shortCircuit: true }
+      : nextResolve(specifier, context)
+  ),
 });
 
 const hosts = (site) => ({
@@ -47,6 +60,11 @@ async function waitFor(check, tries = 200) {
   await waitFor(check, tries - 1);
 }
 
+async function assertDiffRendered() {
+  await waitFor(() => !document.querySelector('.diff-panel-loading'));
+  assert.equal(document.querySelector('.diff-identical')?.textContent, 'No differences found in content.');
+}
+
 const visible = (name) => document.querySelector(`.diff-${name}`).getAttribute('aria-hidden') === 'false';
 const errorText = () => document.querySelector('.diff-error p:last-of-type').textContent;
 
@@ -72,6 +90,7 @@ describe('page status diff', () => {
         const { origin, pathname } = new URL(url);
         if (origin !== 'https://admin.hlx.page') return specFetch(url, init);
         if (pathname.startsWith('/sidekick/')) {
+          if (pathname.includes('/unavailable/')) return new Response('', { status: 404 });
           return new Response('{}', {
             headers: { 'x-api-upgrade-available': String(pathname.includes('/docs-h6/')) },
           });
@@ -96,6 +115,13 @@ describe('page status diff', () => {
     assert.deepEqual(unexpected, []);
   });
 
+  it('shows an error when the backend of the site cannot be detected', async () => {
+    await load('org=acme&site=unavailable&path=/page');
+    assert.equal(visible('loading'), false);
+    assert.equal(visible('error'), true);
+    assert.match(errorText(), /Admin backend detection failed for acme\/unavailable\/main: HTTP 404/);
+  });
+
   describe('on a Helix 5 site', () => {
     it('reads the status job and shows that no page has pending changes', async () => {
       await load('org=acme&site=docs&job=job-1');
@@ -109,6 +135,7 @@ describe('page status diff', () => {
 
     it('reads the preview and live markdown of a single page', async () => {
       await load('org=acme&site=docs&path=/page');
+      await assertDiffRendered();
       assert.deepEqual(h5Paths.filter((path) => path.endsWith('.md')).sort(), [
         '/live/acme/docs/main/page.md',
         '/preview/acme/docs/main/page.md',
@@ -137,7 +164,7 @@ describe('page status diff', () => {
 
     it('lists the folder, shows only the pages with pending changes and reads the first', async () => {
       await load('org=acme&site=docs-h6&folder=/blog/');
-      await waitFor(() => !document.querySelector('.diff-panel-loading'));
+      await assertDiffRendered();
       assert.equal(visible('error'), false, errorText());
       assert.equal(visible('results'), true);
       const pages = [...document.querySelectorAll('.diff-page-list button')];

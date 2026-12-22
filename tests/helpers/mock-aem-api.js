@@ -131,6 +131,16 @@ function toResponse(result) {
   });
 }
 
+// SPEC GAP: the spec only describes the JSON status; a preview or live GET whose path ends in
+// `.md` returns the stored markdown as text/markdown.
+function toOperationResponse({ operationId, pathname }, result) {
+  const isMarkdown = ['previewStatus', 'getLiveStatus'].includes(operationId)
+    && pathname.endsWith('.md') && typeof result.body === 'string';
+  return toResponse(isMarkdown
+    ? { ...result, headers: { 'content-type': 'text/markdown; charset=utf-8', ...result.headers } }
+    : result);
+}
+
 function readBody(init) {
   if (init.body === undefined || init.body === null) return undefined;
   const text = typeof init.body === 'string' ? init.body : String(init.body);
@@ -152,7 +162,8 @@ function readBody(init) {
  *   org/site/profile config schema, nested segments must resolve through it, and write bodies are
  *   validated against that property's schema. Failures are recorded in `violations` (404/400).
  *   SPEC GAP rules (behavior the spec does not describe): a single user POSTed to org `users` is
- *   validated without `id` (assigned server-side), and `users/{id}` addresses one org user.
+ *   validated without `id` (assigned server-side), `users/{id}` addresses one org user, and a
+ *   preview or live GET of a `.md` path returns a declared text body as text/markdown.
  * - Other request and response bodies are NOT schema-validated.
  *
  * @example
@@ -218,11 +229,11 @@ export default function createMockAemApi() {
       state.violations.push({ ...call, reason: `no response declared for ${call.operationId}` });
       return toResponse({ status: 501, headers: { 'x-error': 'mock: no response declared' } });
     }
-    if (typeof declared === 'function') return toResponse(declared(call));
-    if (!Array.isArray(declared)) return toResponse(declared);
+    if (typeof declared === 'function') return toOperationResponse(call, declared(call));
+    if (!Array.isArray(declared)) return toOperationResponse(call, declared);
     const index = counts.get(call.operationId) || 0;
     counts.set(call.operationId, index + 1);
-    return toResponse(declared[Math.min(index, declared.length - 1)]);
+    return toOperationResponse(call, declared[Math.min(index, declared.length - 1)]);
   }
 
   return {
