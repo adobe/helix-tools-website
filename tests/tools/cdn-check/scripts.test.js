@@ -62,7 +62,7 @@ describe('cdn-check:cdn-check.js', () => {
     beforeEach(() => {
       global.fetch = async (input, init = {}) => {
         const url = new URL(typeof input === 'string' ? input : input.url);
-        if (url.pathname.startsWith('/sidekick/')) {
+        if (url.pathname.startsWith('/ping/')) {
           return new Response('{}', { status: 200, headers: { 'x-api-upgrade-available': 'false' } });
         }
         if (url.origin === 'https://admin.hlx.page') {
@@ -104,7 +104,7 @@ describe('cdn-check:cdn-check.js', () => {
       const h6Fetch = global.fetch;
       global.fetch = async (input, init) => {
         const href = typeof input === 'string' ? input : input.url;
-        if (href.startsWith('https://admin.hlx.page/sidekick/')) {
+        if (href.startsWith('https://admin.hlx.page/ping/')) {
           return new Response('{}', { status: 200, headers: { 'x-api-upgrade-available': 'true' } });
         }
         if (href.startsWith('https://api.aem.live/')) return h6Fetch(input, init);

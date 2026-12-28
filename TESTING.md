@@ -157,8 +157,8 @@ but does not validate the request callback's target.
 `client.status().get(path)`, not `client.status(coords).get(path)`. Resource
 accessors reject arguments rather than silently ignoring old coordinates.
 Org/site and non-null refs must be non-empty strings. Omitted refs default
-to `main`; `null` retains ref-less H5 operation URLs while probing `main`
-for backend detection.
+to `main`; `null` retains ref-less H5 operation URLs. Backend detection is
+per site and ignores the ref.
 
 Client creation is cached per org/site/ref and temporary H6 override state.
 Concurrent callers share creation; failures are evicted. `getAdminClient()`

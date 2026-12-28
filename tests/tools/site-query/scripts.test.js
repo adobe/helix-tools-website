@@ -105,8 +105,7 @@ describe('site-query request compatibility', () => {
       const requested = new URL(input);
       const url = requested.origin === PROXY ? requested.searchParams.get('url') : String(input);
       const parsed = new URL(url);
-      const probe = parsed.pathname.startsWith('/sidekick/')
-        && init.cache === 'no-store';
+      const probe = parsed.pathname.startsWith('/ping/');
       if (probe) {
         probes.push(String(url));
         const detection = detections.get(parsed.pathname);
@@ -295,8 +294,8 @@ describe('site-query request compatibility', () => {
   it('detects H6 per submission and uses documented status paths for search and edit', async () => {
     await load();
     document.getElementById('site').value = 'h6-search';
-    const probe = '/sidekick/acme/h6-search/main/config.json';
-    detections.set(probe, { h6: true, status: 401 });
+    const probe = '/ping/acme/h6-search';
+    detections.set(probe, { h6: true });
     api.respond('status', { body: HOSTS });
     respond(INDEX, { data: [{ path: '/guide' }] });
     respond(EMPTY_INDEX, { data: [] });
@@ -377,7 +376,7 @@ describe('site-query request compatibility', () => {
   it('shows backend detection failures without attempting a search', async () => {
     await load();
     document.getElementById('site').value = 'denied-detection';
-    detections.set('/sidekick/acme/denied-detection/main/config.json', { status: 403 });
+    detections.set('/ping/acme/denied-detection', { status: 403 });
     await submit();
     assert.equal(visible('error'), true);
     assert.deepEqual(urls(), []);

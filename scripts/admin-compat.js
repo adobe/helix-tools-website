@@ -155,10 +155,8 @@ export default async function getAdminClient() {
 /**
  * Determine whether a site is served by the Helix 6 backend (api.aem.live).
  *
- * Detection mirrors the sidekick: the legacy admin service advertises the
- * upgrade via the `x-api-upgrade-available` response header on the site's
- * sidekick config, present even on unauthenticated (401) responses. The
- * `use-h6-api` localStorage override forces H6 without a network call.
+ * The site's unauthenticated ping advertises H6 via `x-api-upgrade-available`.
+ * The `use-h6-api` localStorage override forces H6 without a network call.
  *
  * Not exported — {@link getAdminClientForSite} is the public entry point for
  * per-site selection.
@@ -167,13 +165,12 @@ export default async function getAdminClient() {
  * @param {boolean} forceH6
  * @returns {Promise<boolean>}
  */
-async function isHelix6({ org, site, ref = 'main' }, forceH6) {
+async function isHelix6({ org, site }, forceH6) {
   if (forceH6) return true;
-  // Null omits an operation ref, but detection still needs a concrete config URL.
-  const url = `https://admin.hlx.page/sidekick/${org}/${site}/${ref ?? 'main'}/config.json`;
+  const url = `https://admin.hlx.page/ping/${org}/${site}`;
   const resp = await fetchWithRetry(url, { credentials: 'omit', cache: 'no-store' });
-  if (!resp.ok && resp.status !== 401) {
-    throw new Error(`Admin backend detection failed for ${org}/${site}/${ref}: HTTP ${resp.status}`);
+  if (!resp.ok) {
+    throw new Error(`Admin backend detection failed for ${org}/${site}: HTTP ${resp.status}`);
   }
   return resp.headers.get('x-api-upgrade-available') === 'true';
 }

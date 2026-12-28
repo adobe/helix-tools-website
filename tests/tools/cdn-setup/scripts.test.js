@@ -76,7 +76,7 @@ describe('cdn-setup:cdn-setup.js', () => {
     global.fetch = async (input, init = {}) => {
       const url = new URL(typeof input === 'string' ? input : input.url);
       const method = init.method || 'GET';
-      if (url.pathname.startsWith('/sidekick/')) {
+      if (url.pathname.startsWith('/ping/')) {
         return new Response('{}', { status: 200, headers: { 'x-api-upgrade-available': 'false' } });
       }
       calls.push({ method, url: url.origin + url.pathname, body: init.body });
@@ -279,7 +279,7 @@ describe('cdn-setup:cdn-setup.js', () => {
       const h6Fetch = global.fetch;
       global.fetch = async (input, init) => {
         const href = typeof input === 'string' ? input : input.url;
-        if (href.startsWith('https://admin.hlx.page/sidekick/')) {
+        if (href.startsWith('https://admin.hlx.page/ping/')) {
           return new Response('{}', { status: 200, headers: { 'x-api-upgrade-available': 'true' } });
         }
         if (href.startsWith('https://admin.hlx.page/')) {

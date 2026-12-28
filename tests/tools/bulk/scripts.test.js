@@ -109,7 +109,7 @@ function installTargetResponses(api, targets, {
       org, site, ref, h6, paths,
     } = target;
     const probe = {
-      method: 'GET', url: `https://admin.hlx.page/sidekick/${org}/${site}/${ref}/config.json`,
+      method: 'GET', url: `https://admin.hlx.page/ping/${org}/${site}`,
     };
     probes.push(probe.url);
     register(probe, {
@@ -398,7 +398,7 @@ describe('bulk:scripts.js', () => {
       assert.deepEqual(
         transport.calls.filter((call) => call.method === 'GET').map((call) => call.url).sort(),
         [...transport.probes, ...transport.reports].sort(),
-        'detection must preserve refs and each job must follow its own report link',
+        'detection must cover every target and each job must follow its own report link',
       );
       assert.deepEqual(transport.unexpected, []);
       targets.forEach((target, i) => {

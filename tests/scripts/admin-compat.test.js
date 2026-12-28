@@ -72,7 +72,7 @@ describe('getAdminClientForSite()', () => {
       const client = await pending;
 
       assert.deepEqual(client.coords, expected);
-      assert.equal(calls[0].url, `https://admin.hlx.page/sidekick/${expected.org}/docs/dev/config.json`);
+      assert.equal(calls[0].url, `https://admin.hlx.page/ping/${expected.org}/docs`);
       assert.equal(Object.isFrozen(client), true);
       assert.equal(Object.isFrozen(client.coords), true);
       assert.throws(() => { client.coords.site = 'another'; }, TypeError);
@@ -116,23 +116,24 @@ describe('getAdminClientForSite()', () => {
     });
   });
 
-  it('probes the legacy sidekick config endpoint for the default ref', async () => {
+  it('probes the legacy ping endpoint without credentials', async () => {
     const calls = stubFetch('true');
-    await getAdminClientForSite({ org: 'o', site: 'probe-default-ref' });
-    assert.equal(calls[0].url, 'https://admin.hlx.page/sidekick/o/probe-default-ref/main/config.json');
+    await getAdminClientForSite({ org: 'o', site: 'probe' });
+    assert.equal(calls[0].url, 'https://admin.hlx.page/ping/o/probe');
     assert.equal(calls[0].init.credentials, 'omit');
   });
 
-  it('honors an explicit ref', async () => {
-    const calls = stubFetch('true');
-    await getAdminClientForSite({ org: 'o', site: 'probe-explicit-ref', ref: 'dev' });
-    assert.equal(calls[0].url, 'https://admin.hlx.page/sidekick/o/probe-explicit-ref/dev/config.json');
+  it('leaves an explicit ref out of detection while keeping it in H5 operation URLs', async () => {
+    const calls = stubFetch(null);
+    const client = await getAdminClientForSite({ org: 'o', site: 'probe-explicit-ref', ref: 'dev' });
+    assert.equal(calls[0].url, 'https://admin.hlx.page/ping/o/probe-explicit-ref');
+    assert.equal(client.status().url, 'https://admin.hlx.page/status/o/probe-explicit-ref/dev');
   });
 
-  it('uses main for detection while retaining ref null for unversioned H5 operation URLs', async () => {
+  it('detects the backend with ref null and retains it for unversioned H5 operation URLs', async () => {
     const calls = stubFetch(null);
     const client = await getAdminClientForSite({ org: 'no-ref', site: 'docs', ref: null });
-    assert.equal(calls[0].url, 'https://admin.hlx.page/sidekick/no-ref/docs/main/config.json');
+    assert.equal(calls[0].url, 'https://admin.hlx.page/ping/no-ref/docs');
     assert.equal(client.coords.ref, null);
     assert.equal(client.status().url, 'https://admin.hlx.page/status/no-ref/docs');
   });
@@ -409,10 +410,7 @@ describe('getAdminClientForSite()', () => {
         url, credentials: init.credentials, cache: init.cache, time: Date.now(),
       });
       if (attempts.length === 1) throw new TypeError('Failed to fetch');
-      return new Response(null, {
-        status: 401,
-        headers: { 'x-api-upgrade-available': 'true' },
-      });
+      return new Response(null, { headers: { 'x-api-upgrade-available': 'true' } });
     });
 
     const pending = getAdminClientForSite({ org: 'retry-network', site: 's', ref: 'dev' });
@@ -424,7 +422,7 @@ describe('getAdminClientForSite()', () => {
     await nextTurn();
 
     const probe = {
-      url: 'https://admin.hlx.page/sidekick/retry-network/s/dev/config.json',
+      url: 'https://admin.hlx.page/ping/retry-network/s',
       credentials: 'omit',
       cache: 'no-store',
     };
@@ -438,7 +436,7 @@ describe('getAdminClientForSite()', () => {
     assert.equal((await pending).status().url, 'https://api.aem.live/retry-network/sites/s/status');
   });
 
-  [400, 403, 404, 500, 501, 505].forEach((status) => {
+  [400, 401, 403, 404, 500, 501, 505].forEach((status) => {
     it(`fails immediately on HTTP ${status} instead of selecting a backend`, async (t) => {
       const fetchMock = t.mock.method(global, 'fetch', async () => new Response(null, {
         status,
