@@ -65,10 +65,10 @@ export class RewrittenData {
     if (type === 'code') {
       return writeA(`github.com/${data.owner}/${data.repo}/tree/${data.ref}`, value);
     }
-    if (type === 'config') {
+    if (type === 'config' || type === 'config.json') {
       return writeDetails(
         () => this.api.readConfig(data),
-        value,
+        value || '/config.json',
       );
     }
     if (type === 'index' || type === 'live') {
@@ -121,7 +121,7 @@ export class RewrittenData {
         value,
       );
     }
-    if (type === 'snapshot') {
+    if (['jobs', 'snapshot', 'snapshots'].includes(type)) {
       const { job: jobId } = data;
       if (jobId) {
         return writeDetails(
@@ -156,7 +156,7 @@ export class RewrittenData {
         value,
       );
     }
-    if (type === 'auth') {
+    if (type === 'auth' || type === 'source') {
       return value || null;
     }
     // eslint-disable-next-line no-console
