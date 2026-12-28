@@ -56,12 +56,12 @@ describe('headers-edit:headers-edit.js', () => {
   beforeEach(() => {
     api.install();
     probes = [];
-    probeStatus = 401;
+    probeStatus = 200;
     ims.reset();
     const specFetch = global.fetch;
     // Backend detection hits the legacy host, which the spec-routed fake does not serve.
     global.fetch = async (url, init) => {
-      if (String(url).startsWith('https://admin.hlx.page/sidekick/')) {
+      if (String(url).startsWith('https://admin.hlx.page/ping/')) {
         probes.push(String(url));
         return new Response(null, {
           status: probeStatus,
@@ -91,7 +91,7 @@ describe('headers-edit:headers-edit.js', () => {
 
     await fetchHeaders();
 
-    assert.deepEqual(probes, ['https://admin.hlx.page/sidekick/myorg/mysite/main/config.json']);
+    assert.deepEqual(probes, ['https://admin.hlx.page/ping/myorg/mysite']);
     assert.equal(ims.signIns, 1);
     assert.deepEqual(rows(), [['200', 'GET', HEADERS_URL, '']]);
     assert.equal(document.querySelector('#headers-list .header-key').value, 'x-a');

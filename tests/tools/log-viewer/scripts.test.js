@@ -56,8 +56,8 @@ const respond = (url, body, status = 200, headers = {}) => {
   queue.push({ body, status, headers });
   responses.set(url, queue);
 };
-const detect = (org, site, ref, h6) => {
-  const url = `${BASE}/sidekick/${org}/${site}/${ref}/config.json`;
+const detect = (org, site, h6) => {
+  const url = `${BASE}/ping/${org}/${site}`;
   respond(url, {}, 200, { 'x-api-upgrade-available': String(h6) });
   return url;
 };
@@ -94,8 +94,7 @@ describe('log-viewer request compatibility', () => {
     probes = [];
     unexpected = [];
     responses = new Map();
-    detect('acme', 'docs', 'main', false);
-    detect('acme', 'docs', 'feature', false);
+    detect('acme', 'docs', false);
     fetchMocks = [];
     api.reset();
     api.install();
@@ -106,7 +105,7 @@ describe('log-viewer request compatibility', () => {
     document.getElementById('site').value = 'docs';
     fetchMocks.push(mock.method(global, 'fetch', async (url, init = {}) => {
       const call = { url, method: init.method, signIns: ims.signIns };
-      if (new URL(url).pathname.startsWith('/sidekick/')) probes.push(call);
+      if (new URL(url).pathname.startsWith('/ping/')) probes.push(call);
       else requests.push(call);
       if (new URL(url).origin === 'https://api.aem.live') return h6Fetch(url, init);
       const queue = responses.get(url);
@@ -300,8 +299,8 @@ describe('log-viewer request compatibility', () => {
   });
 
   it('detects the backend independently for successive site submissions without the override', async () => {
-    const h6Probe = detect('detected-h6', 'docs', 'main', true);
-    const h5Probe = detect('detected-h5', 'legacy', 'main', false);
+    const h6Probe = detect('detected-h6', 'docs', true);
+    const h5Probe = detect('detected-h5', 'legacy', false);
     api.respond('status', { body: HOSTS });
     api.respond('getLogs', { body: { entries: [entry('/modern')] } });
     document.getElementById('org').value = 'detected-h6';
@@ -354,7 +353,7 @@ describe('log-viewer request compatibility', () => {
 
   it('surfaces detection failures and restores the submit button', async () => {
     document.getElementById('org').value = 'failed-detection';
-    respond(`${BASE}/sidekick/failed-detection/docs/main/config.json`, {}, 404);
+    respond(`${BASE}/ping/failed-detection/docs`, {}, 404);
     await submit();
     assert.equal(visible('error'), true);
     assert.match(document.querySelector('tbody.error').textContent, /404/);

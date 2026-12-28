@@ -60,7 +60,7 @@ describe('user-admin:user-admin.js', () => {
     const specFetch = global.fetch;
     // Backend detection hits the legacy host, which the spec-routed fake does not serve.
     global.fetch = async (url, init) => {
-      if (String(url).startsWith('https://admin.hlx.page/sidekick/')) {
+      if (String(url).startsWith('https://admin.hlx.page/ping/')) {
         probes.push(String(url));
         return new Response(null, {
           status: probeStatus,
@@ -233,7 +233,7 @@ describe('user-admin:user-admin.js', () => {
     api.respond('getConfigSiteSub', { status: 200, body: SITE_ACCESS });
     await load();
 
-    assert.deepEqual(probes, ['https://admin.hlx.page/sidekick/myorg/mysite/main/config.json']);
+    assert.deepEqual(probes, ['https://admin.hlx.page/ping/myorg/mysite']);
     assert.deepEqual(cards(), ['a@example.com']);
     assert.equal(api.calls[0].pathname, '/myorg/sites/mysite/config/access.json');
     assert.equal(api.calls[1].pathname, '/myorg/sites/mysite/config/content.json');
@@ -445,7 +445,7 @@ describe('user-admin:user-admin.js', () => {
     assert.deepEqual(errors, [
       [
         'Failed to create site admin client:',
-        new Error('Admin backend detection failed for myorg/detect-fails/main: HTTP 404'),
+        new Error('Admin backend detection failed for myorg/detect-fails: HTTP 404'),
       ],
     ]);
   });
