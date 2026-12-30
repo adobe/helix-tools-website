@@ -1,6 +1,7 @@
 // @ts-check
 /**
- * Shared client contracts. Resource capabilities stay identical for H5 and H6.
+ * Shared client contracts. Resource capabilities stay identical for H5 and H6,
+ * except that only H5 offers a bulk status job (status update).
  *
  * @typedef {object} SiteCoordinates
  * @property {string} org
@@ -77,6 +78,8 @@
  * @typedef {Pick<AdminOperationCapabilities, 'url'|'get'|'remove'>} AdminGetRemoveResource
  * @typedef {Pick<AdminOperationCapabilities, 'url'|'get'|'update'|'remove'>} AdminCrudResource
  * @typedef {AdminCrudResource & Pick<AdminOperationCapabilities, 'bulk'>} AdminBulkResource
+ * @typedef {AdminGetResource
+ *   & Partial<Pick<AdminOperationCapabilities, 'update'>>} AdminStatusResource
  *
  * @typedef {(method: string, urlOrPath: string, body?: BodyInit|null,
  *   opts?: AdminOperationOptions) => Promise<AdminResponse>} AdminRawRequest
@@ -88,7 +91,7 @@
  * @typedef {object} UnboundAdminClient
  * @property {(coords: ConfigCoordinates) => AdminConfigResource} config
  * @property {(coords: SiteCoordinates) => AdminAggregatedResource} aggregated
- * @property {(coords: SiteCoordinates) => AdminGetUpdateResource} status
+ * @property {(coords: SiteCoordinates) => AdminStatusResource} status
  * @property {(coords: SiteCoordinates) => AdminBulkResource} preview
  * @property {(coords: SiteCoordinates) => AdminBulkResource} live
  * @property {(coords: SiteCoordinates) => AdminCrudResource} code
@@ -119,7 +122,7 @@
  * @property {BoundCoordinates} coords
  * @property {() => AdminConfigResource} config
  * @property {() => AdminAggregatedResource} aggregated
- * @property {() => AdminGetUpdateResource} status
+ * @property {() => AdminStatusResource} status
  * @property {() => AdminBulkResource} preview
  * @property {() => AdminBulkResource} live
  * @property {() => AdminCrudResource} code

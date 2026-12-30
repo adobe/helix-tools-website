@@ -816,9 +816,13 @@ async function runStatusJob(org, site, paths, {
   const admin = await getAdminClient();
   const normalizedPaths = Array.isArray(paths) ? paths : [paths];
   const label = jobLabel || `status job (${normalizedPaths.join(', ')})`;
+  const status = admin.status({ org, site, ref: REF });
+  if (typeof status.update !== 'function') {
+    throw new Error('Bulk status jobs are not supported on Helix 6 sites');
+  }
 
   const createRes = await executeAdminRequest(
-    () => admin.status({ org, site, ref: REF }).update('*', JSON.stringify({
+    () => status.update('*', JSON.stringify({
       paths: normalizedPaths,
       pathsOnly,
       select: ['preview'],
