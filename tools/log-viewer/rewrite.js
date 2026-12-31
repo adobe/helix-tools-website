@@ -35,9 +35,15 @@ export class RewrittenData {
     return a;
   }
 
+  route(value) {
+    if (!value) return null;
+    // the API also logs site config changes as config.json
+    return value === 'config.json' ? 'config' : value;
+  }
+
   path(value) {
     const { data } = this;
-    const type = data.route || data.source;
+    const type = this.route(data.route || data.source);
     if (!type) return value || null;
 
     // the partition property determines which content-bus partition was written
@@ -65,7 +71,7 @@ export class RewrittenData {
     if (type === 'code') {
       return writeA(`github.com/${data.owner}/${data.repo}/tree/${data.ref}`, value);
     }
-    if (type === 'config' || type === 'config.json') {
+    if (type === 'config') {
       return writeDetails(
         () => this.api.readConfig(data),
         value || '/config.json',
