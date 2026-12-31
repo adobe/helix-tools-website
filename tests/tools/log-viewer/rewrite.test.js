@@ -37,6 +37,21 @@ describe('log-viewer:rewrite.js', () => {
     });
   });
 
+  describe('RewrittenData.route()', () => {
+    it('returns null when no value', () => {
+      assert.equal(rd({}).route(null), null);
+    });
+
+    it('returns config for config.json', () => {
+      assert.equal(rd({}).route('config.json'), 'config');
+    });
+
+    it('returns other routes unchanged', () => {
+      assert.equal(rd({}).route('config'), 'config');
+      assert.equal(rd({}).route('jobs'), 'jobs');
+    });
+  });
+
   describe('RewrittenData.path() — no type', () => {
     it('returns value when no route or source', () => {
       assert.equal(rd({}).path('/foo'), '/foo');
