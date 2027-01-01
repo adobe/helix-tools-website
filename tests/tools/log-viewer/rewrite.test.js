@@ -149,7 +149,7 @@ describe('log-viewer:rewrite.js', () => {
       const { row, request } = withApi(data, { readConfig: (...args) => args });
       const button = row.path();
       assert.equal(button.tagName, 'BUTTON');
-      assert.equal(button.textContent, '/config.json');
+      assert.equal(button.textContent, 'config');
       click(button);
       assert.deepEqual(request(), [data]);
     });
