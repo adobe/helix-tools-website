@@ -37,6 +37,21 @@ describe('log-viewer:rewrite.js', () => {
     });
   });
 
+  describe('RewrittenData.route()', () => {
+    it('returns null when no value', () => {
+      assert.equal(rd({}).route(null), null);
+    });
+
+    it('returns config for config.json', () => {
+      assert.equal(rd({}).route('config.json'), 'config');
+    });
+
+    it('returns other routes unchanged', () => {
+      assert.equal(rd({}).route('config'), 'config');
+      assert.equal(rd({}).route('jobs'), 'jobs');
+    });
+  });
+
   describe('RewrittenData.path() — no type', () => {
     it('returns value when no route or source', () => {
       assert.equal(rd({}).path('/foo'), '/foo');
@@ -109,6 +124,41 @@ describe('log-viewer:rewrite.js', () => {
         route: 'status', owner: 'o', repo: 'r', ref: 'main',
       }).path(long);
       assert.ok(button.textContent.length <= 27); // 26 chars + ellipsis char
+    });
+  });
+
+  describe('RewrittenData.path() — Helix 6 routes', () => {
+    const withApi = (data, api) => {
+      let requestFn;
+      const row = new RewrittenData(data, LIVE, PREVIEW, (fn) => { requestFn = fn; }, api);
+      return { row, request: () => requestFn() };
+    };
+
+    it('opens the details of a job by its topic and name', () => {
+      const data = { route: 'jobs', job: 'preview/job-123', path: '/job-123' };
+      const { row, request } = withApi(data, { readJobDetails: (...args) => args });
+      const button = row.path(data.path);
+      assert.equal(button.tagName, 'BUTTON');
+      assert.equal(button.textContent, 'preview/job-123');
+      click(button);
+      assert.deepEqual(request(), [data, 'preview/job-123']);
+    });
+
+    it('opens the site config of a row without a path', () => {
+      const data = { route: 'config.json' };
+      const { row, request } = withApi(data, { readConfig: (...args) => args });
+      const button = row.path();
+      assert.equal(button.tagName, 'BUTTON');
+      assert.equal(button.textContent, 'config');
+      click(button);
+      assert.deepEqual(request(), [data]);
+    });
+
+    it('shows the path of source and snapshot rows without console.warn', (t) => {
+      const warn = t.mock.method(console, 'warn', () => {});
+      assert.equal(rd({ route: 'source' }).path('/page.html'), '/page.html');
+      assert.equal(rd({ route: 'snapshots' }).path('/snap/page'), '/snap/page');
+      assert.equal(warn.mock.callCount(), 0);
     });
   });
 
