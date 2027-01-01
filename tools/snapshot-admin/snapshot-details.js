@@ -364,6 +364,7 @@ async function saveSnapshot(snapshotName) {
         currentOrg,
         currentSite,
         snapshotName,
+        newManifest.metadata.scheduledPublish,
       );
       if (scheduleResult.status !== 200) {
         logResponse([scheduleResult.status, 'POST', `snapshot/${snapshotName}`, scheduleResult.text || '']);
