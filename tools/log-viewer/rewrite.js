@@ -74,7 +74,7 @@ export class RewrittenData {
     if (type === 'config') {
       return writeDetails(
         () => this.api.readConfig(data),
-        value || '/config.json',
+        value || type,
       );
     }
     if (type === 'index' || type === 'live') {
