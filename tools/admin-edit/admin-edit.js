@@ -1,6 +1,8 @@
 import { registerToolReady } from '../../scripts/scripts.js';
 import { logResponse } from '../../blocks/console/console.js';
 import getAdminClient from '../../scripts/admin-compat.js';
+import h5Admin from '../../scripts/helix-admin.js';
+import h6Admin from '../../scripts/aem-admin.js';
 import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
 import {
   DEFAULT_METHOD,
@@ -8,6 +10,11 @@ import {
   canSend,
   buildRequest,
 } from './request.js';
+
+const CLIENTS_BY_ORIGIN = {
+  'https://admin.hlx.page': h5Admin,
+  'https://api.aem.live': h6Admin,
+};
 
 let admin;
 
@@ -86,16 +93,27 @@ function ensureEditor() {
 }
 
 /**
- * Updates the admin URL datalist with well-known config locations.
- * @param {{org: string|null, site: string|null}} coords
+ * The client for the URL's API, which sends the sign-in token and reads the URL's org and
+ * site. Other URLs use the default client.
+ * @param {string} url
  */
-function updateAdminURLSuggestions({ org, site }) {
+function clientFor(url) {
+  return (URL.canParse(url) && CLIENTS_BY_ORIGIN[new URL(url).origin]) || admin;
+}
+
+/**
+ * Updates the admin URL datalist with well-known config locations.
+ * @param {string} url
+ */
+function updateAdminURLSuggestions(url) {
+  const client = clientFor(url);
+  const { org, site } = client.coordsFromURL(url);
   if (!org) {
     adminURLList.innerHTML = '';
     return;
   }
-  adminURLList.innerHTML = admin.suggestions({ org, site })
-    .map(({ url, label }) => `<option value="${url}" label="${label}"></option>`)
+  adminURLList.innerHTML = client.suggestions({ org, site })
+    .map(({ url: suggestion, label }) => `<option value="${suggestion}" label="${label}"></option>`)
     .join('');
 }
 
@@ -103,10 +121,10 @@ async function init() {
   admin = await getAdminClient();
   adminURL.value = localStorage.getItem('admin-url') || admin.status({ org: 'adobe', site: 'aem-boilerplate' }).url;
 
-  updateAdminURLSuggestions(admin.coordsFromURL(adminURL.value));
+  updateAdminURLSuggestions(adminURL.value);
 
   adminURL.addEventListener('input', () => {
-    updateAdminURLSuggestions(admin.coordsFromURL(adminURL.value));
+    updateAdminURLSuggestions(adminURL.value);
     if (editorPromise) {
       editorPromise.then((editor) => editor.setLanguage(currentLanguage()));
     }
@@ -174,9 +192,10 @@ async function init() {
     if (!canSend({ method, url, body })) return;
 
     const request = buildRequest({ method, url, body });
-    const { org, site } = admin.coordsFromURL(url);
+    const client = clientFor(url);
+    const { org, site } = client.coordsFromURL(url);
     const result = await executeAdminRequest(
-      () => admin.raw(request.method, request.url, request.body, request.opts),
+      () => client.raw(request.method, request.url, request.body, request.opts),
       { org, site, policy: AuthMode.RETRY_ON_401 },
     );
     if (!result) return; // login cancelled

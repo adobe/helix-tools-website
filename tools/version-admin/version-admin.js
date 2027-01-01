@@ -409,7 +409,7 @@ adminForm.addEventListener('submit', async (e) => {
 // Initialize
 async function init() {
   admin = await getAdminClient();
-  // Initialize config field utility (handles org/site autofill from params/storage/sidekick)
+  // Initialize config field utility (handles org/site autofill from params/storage)
   await initConfigField();
 
   // Initialize from URL parameters (type and profile are tool-specific)

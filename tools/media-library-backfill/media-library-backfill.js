@@ -1,8 +1,9 @@
 import { registerToolReady } from '../../scripts/scripts.js';
-import { ensureLogin } from '../../blocks/profile/profile.js';
 import { initConfigField, updateConfig } from '../../utils/config/config.js';
 import getAdminClient from '../../scripts/admin-compat.js';
 import { executeAdminRequest, AuthMode } from '../../utils/admin-request.js';
+import { ensureSignedIn } from '../../utils/ims.js';
+import { CORS_PROXY_ORIGIN, fetchSiteResource } from '../../utils/site-token.js';
 import {
   discardBrokenMediaEntries,
   dedupeMediaUrls,
@@ -18,7 +19,6 @@ import {
   resolveHtmlMediaBaseUrl,
 } from './media-origin.js';
 
-const DA_ETC_ORIGIN = 'https://da-etc.adobeaem.workers.dev';
 const REF = 'main';
 const MEDIALOG_IMPORT_BUNDLE_VERSION = 1;
 const PAGE_CRAWL_CONCURRENCY = 25;
@@ -62,6 +62,8 @@ const CONTENT_TYPE_MAP = {
 const DOM = {};
 
 let abortController = null;
+// the org/site of the current run, for its site token
+let siteTarget = null;
 // Initialized after createRateLimiter so the shared abort-signal closure is available.
 // eslint-disable-next-line prefer-const
 let adminLimiter;
@@ -446,12 +448,6 @@ function createRateLimiter(initialRate, getSignal = () => null) {
 adminLimiter = createRateLimiter(ADMIN_API_RATE, () => abortController?.signal);
 const aemPageLimiter = createRateLimiter(AEM_PAGE_RATE, () => abortController?.signal);
 
-function etcFetch(href, api, options) {
-  const url = `${DA_ETC_ORIGIN}/${api}?url=${encodeURIComponent(href)}`;
-  const opts = options || {};
-  return fetch(url, opts);
-}
-
 function getRateLimitedTarget(url) {
   if (!URL.canParse(url)) {
     log(`Invalid URL: ${url}`, 'warn');
@@ -462,7 +458,7 @@ function getRateLimitedTarget(url) {
     limiter: aemPageLimiter,
     label: 'external',
     queue503Backoff: true,
-    fetch: (targetUrl, fetchOptions) => etcFetch(targetUrl, 'cors', fetchOptions),
+    fetch: (targetUrl, fetchOptions) => fetchSiteResource(targetUrl, siteTarget, fetchOptions),
   };
 }
 
@@ -1226,7 +1222,7 @@ function normalizeTimestampMs(value) {
 function resolveProxyRedirectUrl(originalUrl, response) {
   try {
     const originalUrlObj = new URL(originalUrl);
-    const etcHostname = new URL(DA_ETC_ORIGIN).hostname;
+    const etcHostname = new URL(CORS_PROXY_ORIGIN).hostname;
     const location = (response.headers.get('location') || '').trim();
     if (location && response.status >= 300 && response.status < 400) {
       const locationUrl = new URL(location, originalUrlObj.origin);
@@ -1988,15 +1984,9 @@ async function runBackfill() {
 
   if (!org || !site) return;
 
-  if (!await ensureLogin(org, site)) {
-    window.addEventListener('profile-update', ({ detail: loginInfo }) => {
-      if (loginInfo.includes(org)) {
-        DOM.runBtn.click();
-      }
-    }, { once: true });
-    return;
-  }
+  if (!await ensureSignedIn()) return;
 
+  siteTarget = { org, site };
   abortController = new AbortController();
   adminLimiter.reset();
   aemPageLimiter.reset();

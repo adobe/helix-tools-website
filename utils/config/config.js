@@ -1,5 +1,4 @@
 import { loadCSS } from '../../scripts/aem.js';
-import { messageSidekick } from '../sidekick.js';
 
 /**
  * Validates the existence and type of config elements.
@@ -32,7 +31,7 @@ function validDOM() {
  * Sets field value and marks as autofilled (if it hasn't been autofilled already).
  * @param {HTMLElement} field - Input field.
  * @param {string} value - Value to set.
- * @param {string} type - Type of autofill (params, storage, sidekick).
+ * @param {string} type - Type of autofill (params, storage).
  * @returns {string} the fields new value
  */
 function setFieldValue(field, value, type) {
@@ -128,33 +127,6 @@ function updateStorage(org, site) {
 }
 
 /**
- * Adds all sidekick projects to storage data
- * Since no order guarantee is made for sidekick projects, just add them at end of lists.
- */
-function updateStorageFromSidekick(projects) {
-  let aemProjects = JSON.parse(localStorage.getItem('aem-projects'));
-  if (!aemProjects) {
-    aemProjects = { orgs: [], sites: {} };
-  }
-
-  projects.forEach(({ org, site }) => {
-    if (!aemProjects.orgs.includes(org)) {
-      aemProjects.orgs.push(org);
-    }
-
-    if (!aemProjects.sites[org]) {
-      aemProjects.sites[org] = [];
-    }
-
-    if (!aemProjects.sites[org].includes(site)) {
-      aemProjects.sites[org].push(site);
-    }
-  });
-
-  localStorage.setItem('aem-projects', JSON.stringify(aemProjects));
-}
-
-/**
  * Updates URL parameters, local storage, and datalists based on org/site values.
  * With a validated target, leave newer form edits unpersisted.
  * @param {{org: string, site?: string}} [expected] Target validated by the request.
@@ -213,43 +185,12 @@ function populateFromStorage(org, orgList, site, siteList) {
   }
 }
 
-/**
- * Populates org field from sidekick.
- */
-async function populateFromSidekick(org, orgList, site, siteList) {
-  const projects = await messageSidekick({ action: 'getSites' });
-  if (Array.isArray(projects) && projects.length > 0) {
-    updateStorageFromSidekick(projects);
-
-    const { orgs, sites } = projects.reduce((acc, part) => {
-      if (!acc.orgs.includes(part.org)) acc.orgs.push(part.org);
-      if (!acc.sites[part.org]) acc.sites[part.org] = [];
-      if (!acc.sites[part.org].includes(part.site)) acc.sites[part.org].push(part.site);
-
-      return acc;
-    }, { orgs: [], sites: {} });
-
-    // populate org list
-    populateList(orgList, orgs);
-
-    // populate org & site field
-    const lastProject = projects[0];
-    const selectedOrg = setFieldValue(org, lastProject.org, 'sidekick');
-
-    populateList(siteList, sites[selectedOrg] || []);
-    if (sites[selectedOrg] && sites[selectedOrg][0]) {
-      setFieldValue(site, sites[selectedOrg][0], 'sidekick');
-    }
-  }
-}
-
-async function populateConfig(config) {
+function populateConfig(config) {
   const {
     org, orgList, site, siteList,
   } = config;
   populateFromParams([org, site], window.location.search);
   populateFromStorage(org, orgList, site, siteList);
-  await populateFromSidekick(org, orgList, site, siteList);
 }
 
 /**
@@ -269,6 +210,7 @@ export async function initConfigField() {
       resetSiteListForOrg(e.target.value, cfg.site, cfg.siteList);
     });
 
-    await Promise.all([loadCSS('../../utils/config/config.css'), populateConfig(cfg)]);
+    populateConfig(cfg);
+    await loadCSS('../../utils/config/config.css');
   }
 }
