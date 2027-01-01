@@ -12,6 +12,7 @@ tools.aem.live: administrative and development tools for AEM Edge Delivery Servi
 - `fragment/fragment.js` is the only cross-block import. Otherwise use `/scripts/` or `/utils/`.
 - No auto-blocking exists here. Add `buildAutoBlocks()` only if needed.
 - Always include `.js` in imports. Airbnb ESLint and Stylelint standard apply.
+- A CSP `<meta>` requires Trusted Types (`require-trusted-types-for 'script'`). Right after it, load the default policy as a classic script: `<script nonce="aem" src="/scripts/trusted-types.js"></script>`.
 - Do not write tool code against a Helix 6 route that is not in `tests/fixtures/aem-admin-api-spec.json`. Do not add routes to the fake in `tests/helpers/mock-aem-api.js` to pass a test.
 - Never name private H6 implementation, files or functions in code, tests, comments or docs.
 

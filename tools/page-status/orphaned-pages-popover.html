@@ -3,9 +3,10 @@
 <head>
   <meta
     http-equiv="Content-Security-Policy"
-    content="script-src 'nonce-aem' 'strict-dynamic'; base-uri 'self'; object-src 'none';"
+    content="script-src 'nonce-aem' 'strict-dynamic'; base-uri 'self'; object-src 'none'; require-trusted-types-for 'script';"
     move-to-http-header="true"
   >
+  <script nonce="aem" src="/scripts/trusted-types.js"></script>
   <title>Orphaned Pages Popover</title>
   <script nonce="aem" src="/tools/page-status/orphaned-pages-popover.js" type="module"></script>
   <link rel="stylesheet" href="/tools/page-status/orphaned-pages-popover.css" />
