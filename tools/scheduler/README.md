@@ -61,7 +61,10 @@ be enabled for scheduling for the popover to schedule successfully.
 The scheduler tool and popover both rely on the AEM Sidekick extension
 to inject the access token on outbound requests; the tool itself sets no
 `Authorization` header. Without the Sidekick installed and signed in,
-calls to `admin.hlx.page` and the scheduler worker will fail with 401.
+calls to the Admin API and the scheduler worker will fail with 401.
+
+Both pick the Admin API per site, like the other tools: `api.aem.live`
+for a site that advertises the API upgrade, `admin.hlx.page` otherwise.
 
 ## Files
 
